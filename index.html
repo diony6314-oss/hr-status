@@ -132,7 +132,7 @@ body.vpay .filters{visibility:hidden}
 <body class="locked">
 <div id="gate" hidden><form id="gform" autocomplete="off">
   <div class="gt">2026 인사·포상 종합현황</div>
-  <div class="gs">내부용 · 접속 비밀번호를 입력하세요</div>
+  <div class="gs" id="gsub">내부용 · 접속 비밀번호를 입력하세요</div>
   <input id="gpw" type="password" inputmode="numeric" placeholder="비밀번호" autocomplete="current-password">
   <button id="gbtn" type="submit">확인</button>
   <div id="gmsg"></div>
@@ -721,7 +721,8 @@ const TK = 'hr_gate_token';
 const gEl = id => document.getElementById(id);
 function gateShow(msg){
   document.body.classList.add('locked'); gEl('gate').hidden = false;
-  gEl('gmsg').textContent = msg || ''; gEl('gbtn').disabled = false; gEl('gbtn').textContent = '확인';
+  gEl('gmsg').textContent = msg || ''; gEl('gmsg').style.color = ''; gEl('gbtn').disabled = false; gEl('gbtn').textContent = '확인';
+  gEl('gpw').hidden = gEl('gbtn').hidden = false; gEl('gsub').textContent = '내부용 · 접속 비밀번호를 입력하세요';
   const i = gEl('gpw'); i.value = ''; i.focus();
 }
 function gateLoad(code){
@@ -729,6 +730,8 @@ function gateLoad(code){
   try { token = code ? '' : (localStorage.getItem(TK) || ''); } catch (e) {}
   if (!code && !token){ gateShow(''); return; }
   gEl('gate').hidden = false; gEl('gbtn').disabled = true; gEl('gbtn').textContent = '불러오는 중…'; gEl('gmsg').textContent = '';
+  // 저장된 접속 정보로 자동 접속하는 동안에는 비밀번호 칸을 숨김 (실패하면 gateShow가 다시 보여줌)
+  if (!code){ gEl('gpw').hidden = gEl('gbtn').hidden = true; gEl('gsub').textContent = '이전 접속 정보로 여는 중…'; }
   fetchData(code || '', token).then(r => {
     if (r && r.data){
       try { localStorage.setItem(TK, r.token); } catch (e) {}
