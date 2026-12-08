@@ -646,21 +646,33 @@ function viewPay(){
 }
 
 /* ---------- 렌더 ---------- */
-function render(){
+/* 검색 중에는 입력창(keep)을 그대로 두고 나머지만 새로 그림 — 입력창을 새로 만들면 휴대폰 키보드가 입력 상태를 놓쳐 한글이 깨짐 */
+function swapKeep(live, fresh, keep){
+  const lc = [...live.childNodes], fc = [...fresh.childNodes];
+  const li = lc.findIndex(n => n === keep || n.contains(keep));
+  const fi = fc.findIndex(n => n.nodeType === 1 && (n.id === keep.id || n.querySelector('#' + keep.id)));
+  if (li < 0 || fi < 0) return false;
+  const L = lc[li];
+  if (L !== keep && !swapKeep(L, fc[fi], keep)) return false;
+  lc.forEach((n, i) => { if (i !== li) n.remove(); });
+  fc.slice(0, fi).forEach(n => live.insertBefore(n, L));
+  fc.slice(fi + 1).forEach(n => live.appendChild(n));
+  return true;
+}
+function render(keep){
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === st.view));
   $('#jump').innerHTML = st.view === 'all' ? JUMPS.map(([id, t]) => `<a href="#${id}">${t}</a>`).join('') : '';
   document.body.classList.toggle('vpay', st.view === 'pay');
-  $('#app').innerHTML = st.view === 'all' ? viewAll() : st.view === 'team' ? viewTeam() : st.view === 'pay' ? viewPay() : viewPerson();
+  const html = st.view === 'all' ? viewAll() : st.view === 'team' ? viewTeam() : st.view === 'pay' ? viewPay() : viewPerson();
+  let kept = false;
+  if (keep && $('#app').contains(keep)){ const tmp = document.createElement('div'); tmp.innerHTML = html; kept = swapKeep($('#app'), tmp, keep); }
+  if (!kept) $('#app').innerHTML = html;
   const pc = $('#pCorp'); if (pc) pc.onchange = e => keepScroll(() => st.pcorp = e.target.value);
   const py = $('#pYear'); if (py) py.onchange = e => keepScroll(() => st.pyear = e.target.value);
   const pe = $('#pExec'); if (pe) pe.onchange = e => keepScroll(() => st.pexec = e.target.checked);
-  ['q','mq','pq','aq'].forEach(id => { const el = $('#' + id); if (!el) return;
-    // 한글은 자모 조합 중에 화면을 다시 그리면 입력창이 바뀌어 글자가 깨짐 → 조합이 끝난 뒤에만 검색
-    let ime = false;
-    const run = t => { if (st[id] === t.value.trim()) return; st[id] = t.value.trim(); const pos = t.selectionStart; const y = window.scrollY; render(); window.scrollTo(0, y); const n = $('#' + id); n.focus({preventScroll:true}); n.setSelectionRange(pos, pos); };
-    el.addEventListener('compositionstart', () => ime = true);
-    el.addEventListener('compositionend', e => { ime = false; run(e.target); });
-    el.oninput = e => { if (ime || e.isComposing) return; run(e.target); }; });
+  ['q','mq','pq','aq'].forEach(id => { const el = $('#' + id); if (el) el.oninput = e => {
+    const v = e.target.value.trim(); if (st[id] === v) return; st[id] = v;
+    const y = window.scrollY; render(e.target); window.scrollTo(0, y); }; });
 }
 function toDetail(){
   const d = document.querySelector('.split > div:nth-child(2)');
