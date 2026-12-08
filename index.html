@@ -654,7 +654,13 @@ function render(){
   const pc = $('#pCorp'); if (pc) pc.onchange = e => keepScroll(() => st.pcorp = e.target.value);
   const py = $('#pYear'); if (py) py.onchange = e => keepScroll(() => st.pyear = e.target.value);
   const pe = $('#pExec'); if (pe) pe.onchange = e => keepScroll(() => st.pexec = e.target.checked);
-  ['q','mq','pq','aq'].forEach(id => { const el = $('#' + id); if (el) el.oninput = e => { st[id] = e.target.value.trim(); const pos = e.target.selectionStart; const y = window.scrollY; render(); window.scrollTo(0, y); const n = $('#' + id); n.focus({preventScroll:true}); n.setSelectionRange(pos, pos); }; });
+  ['q','mq','pq','aq'].forEach(id => { const el = $('#' + id); if (!el) return;
+    // 한글은 자모 조합 중에 화면을 다시 그리면 입력창이 바뀌어 글자가 깨짐 → 조합이 끝난 뒤에만 검색
+    let ime = false;
+    const run = t => { if (st[id] === t.value.trim()) return; st[id] = t.value.trim(); const pos = t.selectionStart; const y = window.scrollY; render(); window.scrollTo(0, y); const n = $('#' + id); n.focus({preventScroll:true}); n.setSelectionRange(pos, pos); };
+    el.addEventListener('compositionstart', () => ime = true);
+    el.addEventListener('compositionend', e => { ime = false; run(e.target); });
+    el.oninput = e => { if (ime || e.isComposing) return; run(e.target); }; });
 }
 function toDetail(){
   const d = document.querySelector('.split > div:nth-child(2)');
