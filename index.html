@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2026 인사·포상 종합현황</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#fff; --line:#e3e6ea; --line2:#eef0f3; --text:#1d2329; --sub:#5f6b76; --mute:#8a949e;
+  --accent:#1f4e79; --accent-bg:#e8eff6; --bar:#3c6e9f; --bar2:#c9d8e7; --warn:#b5534b;
+  --r1:#1f4e79; --r2:#6f97bf; --r3:#dbe5ef;
+}
+*{box-sizing:border-box}
+body.locked header,body.locked main{display:none}
+#gate{min-height:80vh;display:flex;align-items:center;justify-content:center;padding:24px}
+#gate[hidden]{display:none}
+#gform{width:100%;max-width:320px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:24px}
+#gform .gt{font-size:17px;font-weight:700}
+#gform .gs{font-size:13px;color:var(--sub);margin:4px 0 16px}
+#gpw{width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:4px}
+#gbtn{width:100%;margin-top:10px;font:inherit;font-size:15px;padding:10px;border:0;border-radius:4px;background:var(--accent);color:#fff;cursor:pointer}
+#gbtn:disabled{opacity:.6;cursor:default}
+#gmsg{font-size:13px;color:var(--warn);margin-top:10px;min-height:18px}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Pretendard","Malgun Gothic","맑은 고딕",system-ui,sans-serif;font-size:14px;line-height:1.5}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:16px 24px 0;position:sticky;top:0;z-index:5}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+h1{font-size:20px;margin:0}
+.src{color:var(--mute);font-size:12px;margin-top:2px}
+.filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.filters label{font-size:13px;color:var(--sub);display:flex;align-items:center;gap:6px}
+select,input[type=search]{font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--text)}
+nav{display:flex;gap:4px;margin-top:12px;align-items:center;flex-wrap:wrap}
+nav button{font:inherit;font-size:14px;border:0;background:none;padding:10px 16px;color:var(--sub);cursor:pointer;border-bottom:2px solid transparent}
+nav button.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+nav .jump{margin-left:auto;display:flex;gap:2px;flex-wrap:wrap}
+nav .jump a{font-size:12px;color:var(--sub);text-decoration:none;padding:4px 8px;border-radius:3px}
+nav .jump a:hover{background:var(--line2)}
+main{padding:20px 24px 40px;max-width:1280px;margin:0 auto}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 16px}
+.kpi .l{font-size:12px;color:var(--sub)}
+.kpi .v{font-size:22px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+.kpi .n{font-size:11px;color:var(--mute)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;min-width:0;margin-bottom:16px}
+.grid2 .card{margin-bottom:0}
+.grid2 + .card{margin-top:16px}
+.up{color:#c0392b}.dn{color:#1f5fa8}
+.card h2{font-size:15px;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.card h2 small{font-weight:400;color:var(--mute);font-size:12px}
+.card h3{font-size:14px;margin:18px 0 8px}
+.sec{font-size:17px;font-weight:700;margin:30px 0 12px;padding-bottom:6px;border-bottom:2px solid var(--accent);color:var(--accent);display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;scroll-margin-top:130px}
+.sec:first-child{margin-top:0}
+.sec small{font-size:12px;font-weight:400;color:var(--mute)}
+.hbar{display:grid;grid-template-columns:130px 1fr 72px;align-items:center;gap:8px;margin:5px 0;font-size:13px}
+.hbar .k{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hbar .t{height:14px;background:var(--line2);border-radius:2px;overflow:hidden;position:relative}
+.hbar .f{height:100%;background:var(--bar)}
+.hbar .c{text-align:right;font-variant-numeric:tabular-nums;color:var(--sub)}
+.bud{display:grid;grid-template-columns:90px 1fr;gap:10px;align-items:center;margin:10px 0;font-size:13px}
+.bud .t{height:18px;background:var(--bar2);border-radius:2px;position:relative;overflow:hidden}
+.bud .f{position:absolute;left:0;top:0;bottom:0;background:var(--bar)}
+.bud .x{font-size:12px;color:var(--sub);margin-top:3px;font-variant-numeric:tabular-nums}
+.vbars{display:flex;align-items:flex-end;gap:10px;height:170px;padding-top:16px;border-bottom:1px solid var(--line)}
+.vb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0;cursor:pointer}
+.vb .f{width:70%;max-width:44px;background:var(--bar);border-radius:2px 2px 0 0}
+.vb.on .f{background:#c27c0e}
+.vb .c{font-size:12px;color:var(--sub);margin-bottom:3px;font-variant-numeric:tabular-nums}
+.vlabels{display:flex;gap:10px;margin-top:4px}
+.vlabels span{flex:1;text-align:center;font-size:12px;color:var(--sub)}
+.legend{display:flex;gap:6px 14px;font-size:12px;color:var(--sub);margin-top:8px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:top}
+th{background:#f3f5f7;color:var(--sub);font-weight:600;position:sticky;top:0;white-space:nowrap;user-select:none;z-index:1}
+th[data-sort],th[data-asort]{cursor:pointer}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
+th.c,td.c{text-align:center}
+tr.click{cursor:pointer}
+tr.click:hover td{background:#f7f9fb}
+tr.sel td{background:var(--accent-bg)}
+tfoot td{font-weight:700;background:#fafbfc}
+td{white-space:nowrap}
+td.w{white-space:normal;min-width:120px}
+td.aw{min-width:300px}
+.tablewrap{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:4px}
+.muted{color:var(--mute)}
+.warn{color:var(--warn)}
+.empty{color:var(--mute);padding:24px;text-align:center}
+.split{display:grid;grid-template-columns:290px 1fr;gap:16px;align-items:start}
+.plist{max-height:680px;overflow:auto;border:1px solid var(--line);border-radius:4px;background:#fff}
+.plist div{padding:8px 12px;border-bottom:1px solid var(--line2);cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+.plist div:hover{background:#f7f9fb}
+.plist div.on{background:var(--accent-bg);font-weight:600}
+.plist .m{color:var(--mute);font-size:12px;font-weight:400}
+.profile{display:flex;gap:32px;flex-wrap:wrap}
+.profile .name{font-size:22px;font-weight:700}
+.profile dl{display:grid;grid-template-columns:auto auto;gap:3px 14px;margin:0;font-size:13px}
+.profile dt{color:var(--sub)} .profile dd{margin:0}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--accent-bg);color:var(--accent);margin-right:4px;white-space:nowrap}
+.chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;border:1px solid var(--line);background:#fafbfc;margin:1px 4px 1px 0;white-space:nowrap}
+.chip i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.rk{display:inline-block;min-width:28px;text-align:center;border-radius:3px;padding:1px 4px;font-variant-numeric:tabular-nums;font-size:12px}
+.rk.a{background:var(--r1);color:#fff;font-weight:600}
+.rk.b{background:var(--r2);color:#fff}
+.rk.c{background:var(--r3);color:var(--text)}
+.rk.t{color:var(--mute);font-size:11px}
+.heat td,.heat th{padding:5px 4px;text-align:center}
+.heat td:first-child,.heat th:first-child{text-align:left;padding-left:8px;white-space:nowrap}
+.list{margin:0;padding:0;list-style:none}
+.list li{padding:6px 0;border-bottom:1px dashed var(--line2);font-size:13px;display:flex;gap:10px}
+.list li .d{color:var(--sub);min-width:84px;font-variant-numeric:tabular-nums}
+.list li .a{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{font-size:12px;color:var(--mute);margin-top:8px}
+@media (max-width:900px){
+  .kpis{grid-template-columns:repeat(2,1fr)} .grid2,.split{grid-template-columns:1fr}
+  header,main{padding-left:16px;padding-right:16px}
+  header{position:static} nav .jump{display:none}
+  .plist,.split .tablewrap.side{max-height:240px}
+}
+@media print{
+  header{position:static} header nav,.filters{display:none} body{background:#fff} .tablewrap,.plist{max-height:none;overflow:visible}
+  .card,.kpi{break-inside:avoid}
+}
+</style>
+</head>
+<body class="locked">
+<div id="gate" hidden><form id="gform" autocomplete="off">
+  <div class="gt">2026 인사·포상 종합현황</div>
+  <div class="gs">내부용 · 접속 비밀번호를 입력하세요</div>
+  <input id="gpw" type="password" inputmode="numeric" placeholder="비밀번호" autocomplete="current-password">
+  <button id="gbtn" type="submit">확인</button>
+  <div id="gmsg"></div>
+</form></div>
+<header>
+  <div class="top">
+    <div>
+      <h1>2026 인사·포상 종합현황</h1>
+      <div class="src" id="src"></div>
+    </div>
+    <div class="filters">
+      <label>법인 <select id="fCorp"><option value="">전체</option><option>디오니</option><option>디오니엘앤비</option></select></label>
+      <label>개인포상 연도 <select id="fYear"></select></label>
+    </div>
+  </div>
+  <nav>
+    <button data-v="all" class="on">종합</button>
+    <button data-v="team">팀별</button>
+    <button data-v="person">개인별</button>
+    <span class="jump" id="jump"></span>
+  </nav>
+</header>
+<main id="app"></main>
+
+<script>
+function boot(D){
+const BASE = new Date(D.base);
+const POS = ['부장','차장','과장','대리','주임','사원','인턴'];
+const CATS = ['연간평가','하반기평가','신규영업','신인상','봉사상','장기근속','만다라트','다이어리','개인목표','팀장포상','기타'];
+const CCOL = {'연간평가':'#1f4e79','하반기평가':'#4f81bd','신규영업':'#2e7d6b','신인상':'#c27c0e','봉사상':'#8e5ea2','장기근속':'#6b7a3a','만다라트':'#b5534b','다이어리':'#5d6d7e','개인목표':'#2a9d8f','팀장포상':'#344e6e','기타':'#9aa3ab'};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const won = n => n ? Math.round(n).toLocaleString('ko-KR') : '-';
+const man = n => n ? (n/10000).toLocaleString('ko-KR', {maximumFractionDigits:0}) + '만원' : '-';
+const pct = (a, b) => b ? Math.round(a / b * 1000) / 10 + '%' : '-';
+const group = (arr, f) => { const m = new Map(); arr.forEach(x => { const k = f(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return m; };
+const sum = (a, f) => a.reduce((s, x) => s + (f(x) || 0), 0);
+const avg = (a, f) => { const v = a.map(f).filter(x => x != null && !isNaN(x)); return v.length ? sum(v, x => x) / v.length : null; };
+const corpShort = c => c === '디오니엘앤비' ? '엘앤비' : c;
+const tkey = p => p.corp + '|' + p.team;
+const tname = k => k.split('|')[1];
+/* 팀포상 카드명 → 인사현황 부서 */
+const TEAMMAP = {'전주전북팀':'디오니|전주전북팀','광주전남팀':'디오니|광주전남팀','대전충청팀':'디오니|대전충청팀'};
+
+/* 급여(sERP): D.pay = {lastLabel, rows:{사번:{y2025,y2026,m2026,last}}} — 없으면 급여 표시 안 함 */
+const PAY = D.pay && D.pay.rows ? D.pay : null;
+D.people.forEach(p => {
+  const pr = PAY && p.corp === '디오니' ? PAY.rows[p.code] : null;  // 사번은 법인마다 따로 매겨지므로 디오니+성명 일치만
+  p.payR = pr && pr.name === p.name ? pr : null; p.pay = p.payR ? p.payR.y2026 : null;
+  const py = p.payR && PAY.years ? (PAY.years[p.code] || []).filter(y => y.name === p.name) : [];
+  p.payY = py.sort((a, b) => b.y - a.y);
+  const h = p.hire ? new Date(p.hire) : null;
+  p.tenure = h ? (BASE - h) / (365.25 * 864e5) : null;
+  const b = /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(p.birth);
+  if (b){ const bd = new Date(+b[1], +b[2]-1, +b[3]); let a = BASE.getFullYear() - bd.getFullYear(); if (BASE < new Date(BASE.getFullYear(), bd.getMonth(), bd.getDate())) a--; p.age = a; }
+  p.awards = D.awards.filter(a => a.name === p.name).sort((x, y) => y.year - x.year);
+  p.moves = D.moves.filter(m => m.name === p.name);
+  p.hasRank = p.ranks.some(r => typeof r === 'number');
+});
+const P = {}; D.people.forEach(p => P[p.name] = p);
+$('#src').textContent = `기준일 ${D.base} · ${D.hrSrc ? D.hrSrc + ' · ' : ''}${D.teamSrc} · 재직자 기준 · 내부용`;
+const AYEARS = [...new Set(D.awards.map(a => a.year))].sort((a, b) => b - a);
+$('#fYear').innerHTML = '<option value="">전체</option>' + AYEARS.map(y => `<option>${y}</option>`).join('');
+
+const st = {view:'all', corp:'', year:'', team:null, person:null, q:'', pq:'', mq:'', aq:'', sort:{k:'team', d:1}, asort:{k:'year', d:-1}};
+const people = () => D.people.filter(p => !st.corp || p.corp === st.corp);
+const yOk = a => !st.year || a.year == st.year;
+const awOf = ps => ps.flatMap(p => p.awards.filter(yOk));
+const teamOk = () => st.corp !== '디오니엘앤비';   // 2026 팀포상(카드)은 디오니 영업 3개 팀
+const chip = a => `<span class="chip"><i style="background:${CCOL[a.cat]}"></i>${esc(a.award)}</span>`;
+const ylabel = () => st.year ? st.year + '년' : '전 기간(2017~)';
+/* 개인 집계기간: 포상기록 시작(2017년)과 입사연도 중 늦은 해부터 */
+const plabel = p => {
+  if (st.year) return st.year + '년';
+  const hy = parseInt((p.hire || '').slice(0, 4)) || 2017, s = Math.max(2017, hy);
+  const first = Math.min(...p.awards.map(a => a.year));
+  if (first < s) return `${first}년~ (입사 전 이력 포함)`;   // 전적·재입사 등 현 입사일 이전 포상
+  return `${s}년~${hy > 2017 ? ' (입사연도부터)' : ''}`;
+};
+const AMT_NOTE = '개인 포상금은 2023년 실적분(2024 워크샵)부터 기재';
+
+function hbars(entries, fmt = v => v, max){
+  max = max || Math.max(1, ...entries.map(e => e[1]));
+  return entries.map(([k, v]) => `<div class="hbar"><span class="k" title="${esc(k)}">${esc(k)}</span><div class="t"><div class="f" style="width:${v/max*100}%"></div></div><span class="c">${fmt(v)}</span></div>`).join('');
+}
+function kpis(list){ return `<div class="kpis">${list.map(k => `<div class="kpi"><div class="l">${k[0]}</div><div class="v">${k[1]}</div><div class="n">${k[2]||''}</div></div>`).join('')}</div>`; }
+function rk(v){
+  if (v == null) return '<span class="muted">·</span>';
+  if (typeof v === 'string') return `<span class="rk t">${esc(v)}</span>`;
+  return `<span class="rk ${v<=5?'a':v<=10?'b':'c'}">${v}</span>`;
+}
+const RK_LEGEND = '<div class="legend"><span><i style="background:var(--r1)"></i>1~5위</span><span><i style="background:var(--r2)"></i>6~10위</span><span><i style="background:var(--r3)"></i>11위 이하</span><span>· 대상 아님/자료 없음</span></div>';
+const CAT_LEGEND = () => `<div class="legend">${CATS.map(c => `<span><i style="background:${CCOL[c]};border-radius:50%"></i>${c}</span>`).join('')}</div>`;
+const yrs = n => n == null ? '-' : n.toFixed(1) + '년';
+const tenureBand = t => t == null ? '미상' : t < 1 ? '1년 미만' : t < 3 ? '1~3년' : t < 5 ? '3~5년' : t < 10 ? '5~10년' : t < 20 ? '10~20년' : '20년 이상';
+const BANDS = ['1년 미만','1~3년','3~5년','5~10년','10~20년','20년 이상'];
+const ageBand = a => a == null ? '미상' : a < 30 ? '20대 이하' : a < 40 ? '30대' : a < 50 ? '40대' : a < 60 ? '50대' : '60대 이상';
+const AGES = ['20대 이하','30대','40대','50대','60대 이상'];
+const counts = (ps, f, order) => { const m = group(ps, f); return order.map(k => [k, m.get(k)?.length || 0]).filter(e => e[1]); };
+const sortArrow = (s, k) => s.k === k ? (s.d > 0 ? ' ▲' : ' ▼') : '';
+function cmp(x, y, d){ return ((x ?? -1) > (y ?? -1) ? 1 : (x ?? -1) < (y ?? -1) ? -1 : 0) * d; }
+
+/* ---------- 팀포상 집계 ---------- */
+function teamStats(){
+  return ['전주전북팀','광주전남팀','대전충청팀'].map(t => {
+    const b = D.teamBudget.filter(x => x.team === t), s = D.teamSpend.filter(x => x.team === t);
+    return {team:t, budget:sum(b, x => x.amount), used:sum(s, x => x.amount), b, s,
+            first:b.filter(x => x.rank === 1).length, ws:D.teamWs25.filter(w => (w.leader && P[w.leader] && tkey(P[w.leader]) === TEAMMAP[t]))};
+  });
+}
+function budgetBars(ts){
+  const max = Math.max(1, ...ts.map(t => Math.max(t.budget, t.used)));
+  return ts.map(t => `<div class="bud"><span>${esc(t.team)}</span><div><div class="t" style="width:${t.budget/max*100}%"><div class="f" style="width:${t.budget ? Math.min(100, t.used/t.budget*100) : 0}%"></div></div>
+    <div class="x">지급 ${won(t.budget)} · 사용 ${won(t.used)} · 잔액 <b>${won(t.budget - t.used)}</b> · 사용률 ${pct(t.used, t.budget)}</div></div></div>`).join('')
+    + '<div class="legend"><span><i style="background:var(--bar)"></i>사용액</span><span><i style="background:var(--bar2)"></i>지급(예산)</span></div>';
+}
+function evalTable(){
+  const periods = [...new Set(D.teamBudget.filter(b => b.rank).map(b => b.evalPeriod))];
+  return `<table><thead><tr><th>평가</th><th class="c">1등</th><th class="c">2등</th><th class="c">3등</th></tr></thead><tbody>
+    ${periods.map(p => { const r = n => D.teamBudget.find(b => b.evalPeriod === p && b.rank === n);
+      return `<tr><td>${p}</td>${[1,2,3].map(n => { const x = r(n); return `<td class="c">${x ? `${esc(x.team)}<div class="muted" style="font-size:11px">${won(x.amount)}</div>` : '-'}</td>`; }).join('')}</tr>`; }).join('')}
+    </tbody></table>`;
+}
+
+/* ---------- 종합 ---------- */
+const JUMPS = [['s-hr','인력'],['s-aw','개인포상'],['s-team','팀포상'],['s-move','인사발령'],['s-list','직원명단'],['s-awlist','포상내역']];
+function viewAll(){
+  const ps = people(), ids = new Set(ps.map(p => p.name));
+  const A = awOf(ps), winners = new Set(A.map(a => a.name));
+  const newHires = ps.filter(p => p.hire && p.hire.startsWith(String(BASE.getFullYear())));
+  const byCorp = group(ps, p => p.corp);
+  const mvAll = D.moves.filter(m => ids.has(m.name));
+  const mv = mvAll.filter(m => !st.mq || (m.name + m.team + m.kind + m.before + m.after).includes(st.mq));
+  const TS = teamOk() ? teamStats() : [];
+  const tb = sum(TS, t => t.budget), tu = sum(TS, t => t.used);
+
+  // 연도별
+  const allYearA = ps.flatMap(p => p.awards);
+  const byYear = group(allYearA, a => a.year), ys = [...byYear.keys()].sort((a, b) => a - b);
+  const maxY = Math.max(1, ...ys.map(y => byYear.get(y).length));
+  const top = [...group(A, a => a.name)].sort((a, b) => b[1].length - a[1].length || sum(b[1], x => x.amount) - sum(a[1], x => x.amount)).slice(0, 10);
+  const teamAw = [...group(A, a => tkey(P[a.name]))].map(([k, l]) => [(st.corp ? '' : corpShort(k.split('|')[0]) + ' · ') + tname(k), l.length]).sort((a, b) => b[1] - a[1]).slice(0, 10);
+  const teams = [...group(ps, tkey)].map(([k, l]) => [(st.corp ? '' : corpShort(k.split('|')[0]) + ' · ') + tname(k), l.length]).sort((a, b) => b[1] - a[1]);
+
+  // 직원명단
+  let rows = ps.filter(p => !st.q || (p.name + p.team + p.pos + p.role + p.code).includes(st.q));
+  const k = st.sort.k, d = st.sort.d;
+  const val = p => k === 'pos' ? POS.indexOf(p.pos) : k === 'aw' ? p.awards.filter(yOk).length : k === 'amt' ? sum(p.awards.filter(yOk), a => a.amount) : k === 'team' ? p.corp + p.team : p[k];
+  rows.sort((a, b) => cmp(val(a), val(b), d) || POS.indexOf(a.pos) - POS.indexOf(b.pos) || a.name.localeCompare(b.name));
+  const th = (key, label, cls = '') => `<th class="${cls}" data-sort="${key}">${label}${sortArrow(st.sort, key)}</th>`;
+
+  // 포상내역
+  let arows = A.filter(a => !st.aq || (a.name + a.award + P[a.name].team).includes(st.aq));
+  const ak = st.asort.k, ad = st.asort.d;
+  const aval = a => ak === 'team' ? P[a.name].corp + P[a.name].team : ak === 'cat' ? CATS.indexOf(a.cat) : a[ak];
+  arows.sort((x, y) => cmp(aval(x), aval(y), ad) || x.name.localeCompare(y.name));
+  const ath = (key, label, cls = '') => `<th class="${cls}" data-asort="${key}">${label}${sortArrow(st.asort, key)}</th>`;
+
+  return `
+  <div class="sec" id="s-hr">인력 현황 <small>기준일 ${D.base}</small></div>
+  ${kpis([
+    ['재직 인원', ps.length + '명', [...byCorp].map(([c, l]) => `${corpShort(c)} ${l.length}`).join(' · ')],
+    ['평균 근속', yrs(avg(ps, p => p.tenure)), `평균 연령 ${avg(ps, p => p.age) ? avg(ps, p => p.age).toFixed(1) : '-'}세`],
+    [`${BASE.getFullYear()}년 입사`, newHires.length + '명', ps.length ? Math.round(newHires.length / ps.length * 100) + '% (재직자 중)' : ''],
+    [`${BASE.getFullYear()}년 인사발령`, mvAll.length + '건', [...group(mvAll, m => m.kind)].sort((a, b) => b[1].length - a[1].length).slice(0, 3).map(([k, l]) => `${k} ${l.length}`).join(' · ')],
+  ])}
+  ${kpis([
+    ['개인포상', A.length + '건', ylabel()],
+    ['개인포상 수상자', winners.size + '명', `재직자 ${ps.length}명 중 ${ps.length ? Math.round(winners.size / ps.length * 100) : 0}%`],
+    ['개인 포상금', man(sum(A, a => a.amount)), AMT_NOTE],
+    ['2026 팀포상', teamOk() ? man(tb) : '-', teamOk() ? `사용 ${man(tu)} · 사용률 ${pct(tu, tb)}` : '엘앤비 팀포상 자료 없음'],
+  ])}
+  <div class="grid2">
+    <div class="card"><h2>부서별 인원 <small>${teams.length}개 부서</small></h2>${hbars(teams)}</div>
+    <div class="card"><h2>직위 구성</h2>${hbars(counts(ps, p => p.pos, POS))}
+      <h3>근속 구간</h3>${hbars(counts(ps, p => tenureBand(p.tenure), BANDS))}
+      <h3>연령대</h3>${hbars(counts(ps, p => ageBand(p.age), AGES))}</div>
+  </div>
+
+  <div class="sec" id="s-aw">개인 포상 <small>${ylabel()} · 워크샵 포상자 명단 기준</small></div>
+  <div class="grid2">
+    <div class="card"><h2>연도별 포상 건수 <small>막대 클릭 시 연도 필터</small></h2>
+      <div class="vbars">${ys.map(y => `<div class="vb ${st.year == y ? 'on' : ''}" data-year="${y}"><span class="c">${byYear.get(y).length}</span><div class="f" style="height:${byYear.get(y).length / maxY * 85}%"></div></div>`).join('')}</div>
+      <div class="vlabels">${ys.map(y => `<span>${y}</span>`).join('')}</div>
+      <h3>포상 유형별</h3>${hbars(CATS.map(c => [c, A.filter(a => a.cat === c).length]).filter(e => e[1])) || '<div class="empty">내역 없음</div>'}
+    </div>
+    <div class="card"><h2>다수 수상자 TOP 10</h2>
+      <table><thead><tr><th>순위</th><th>성명</th><th>부서</th><th class="num">건수</th><th class="num">포상금</th></tr></thead><tbody>
+      ${top.map(([n, l], i) => `<tr class="click" data-person="${esc(n)}"><td>${i + 1}</td><td>${esc(n)}</td><td>${esc(P[n].team)}</td><td class="num">${l.length}</td><td class="num">${won(sum(l, a => a.amount))}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">내역 없음</td></tr>'}
+      </tbody></table>
+      <h3>부서별 포상 건수 <span class="muted" style="font-weight:400;font-size:12px">(현 소속 기준, 상위 10)</span></h3>${hbars(teamAw)}
+    </div>
+  </div>
+
+  <div class="sec" id="s-team">팀 포상 <small>${esc(D.teamSrc)}</small></div>
+  ${teamOk() ? `
+  <div class="grid2">
+    <div class="card"><h2>2026 팀포상금 지급·사용 <small>합계 지급 ${won(tb)} · 사용 ${won(tu)}</small></h2>${budgetBars(TS)}
+      <h3>유형별 지급액</h3>${hbars([...group(D.teamBudget, b => b.kind)].map(([k, l]) => [k, sum(l, x => x.amount)]).sort((a, b) => b[1] - a[1]), man)}</div>
+    <div class="card"><h2>2026 영업실적평가 팀 순위 <small>팀포상 지급 기준</small></h2>
+      <div class="tablewrap" style="max-height:none">${evalTable()}</div>
+      <div class="note">1등 횟수: ${TS.map(t => `${t.team} ${t.first}회`).join(' · ')}</div></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>팀포상 지급 내역 <small>${D.teamBudget.length}건</small></h2>
+      <div class="tablewrap" style="max-height:380px"><table class="nw"><thead><tr><th>지급월</th><th>팀</th><th>내용</th><th class="num">금액</th></tr></thead><tbody>
+      ${D.teamBudget.map(b => `<tr><td>${b.month}월</td><td>${esc(b.team)}</td><td class="w">${esc(b.purpose)}${b.note ? ` <span class="muted">${esc(b.note)}</span>` : ''}</td><td class="num">${won(b.amount)}</td></tr>`).join('')}
+      </tbody><tfoot><tr><td colspan="3">합계</td><td class="num">${won(tb)}</td></tr></tfoot></table></div></div>
+    <div class="card"><h2>팀포상금 사용 내역 <small>${D.teamSpend.length}건</small></h2>
+      <div class="tablewrap" style="max-height:380px"><table class="nw"><thead><tr><th>일자</th><th>팀</th><th>적요</th><th>사용처</th><th class="num">금액</th></tr></thead><tbody>
+      ${[...D.teamSpend].sort((a, b) => b.date.localeCompare(a.date)).map(s => `<tr><td>${s.date.slice(5)}</td><td>${esc(s.team)}</td><td class="w">${esc(s.memo)}</td><td class="muted w">${esc(s.place)}</td><td class="num">${won(s.amount)}</td></tr>`).join('')}
+      </tbody><tfoot><tr><td colspan="4">합계</td><td class="num">${won(tu)}</td></tr></tfoot></table></div></div>
+  </div>` : '<div class="card empty">디오니엘앤비는 2026 팀포상(카드예산) 자료가 없습니다.</div>'}
+  <div class="card"><h2>2025년 실적 팀포상 <small>2026 워크샵 · 카드예산 · 팀명은 2025년 조직 기준</small></h2>
+    <div class="tablewrap" style="max-height:none"><table><thead><tr><th>법인</th><th>부서</th><th>담당</th><th class="num">연간</th><th class="c">순위</th><th class="num">하반기</th><th class="c">순위</th><th class="num">신규</th><th class="c">순위</th><th class="num">팀빌딩</th><th class="num">합계</th></tr></thead><tbody>
+    ${D.teamWs25.filter(w => !st.corp || w.corp === st.corp).map(w => `<tr ${w.leader && P[w.leader] ? `class="click" data-person="${esc(w.leader)}"` : ''}><td>${corpShort(w.corp)}</td><td>${esc(w.team)}</td><td>${esc(w.leader) || '-'}</td><td class="num">${won(w.annual)}</td><td class="c">${w.annualRank ?? '-'}</td><td class="num">${won(w.half)}</td><td class="c">${w.halfRank ?? '-'}</td><td class="num">${won(w.new)}</td><td class="c">${w.newRank ?? '-'}</td><td class="num">${won(w.build)}</td><td class="num"><b>${won(w.total)}</b></td></tr>`).join('')}
+    </tbody><tfoot><tr><td colspan="10">합계</td><td class="num">${won(sum(D.teamWs25.filter(w => !st.corp || w.corp === st.corp), w => w.total))}</td></tr></tfoot></table></div></div>
+
+  <div class="sec" id="s-move">2026년 인사발령 <small>${mv.length}건 · 재직자 기준</small></div>
+  <div class="card"><h2><span></span><input type="search" id="mq" placeholder="성명·부서·구분 검색" value="${esc(st.mq)}" style="width:220px"></h2>
+    <div class="tablewrap" style="max-height:420px"><table><thead><tr><th>발령일자</th><th>회사</th><th>부서</th><th>성명</th><th>발령 전</th><th>발령 후</th><th>구분</th><th>비고</th></tr></thead><tbody>
+    ${mv.map(m => `<tr class="click" data-person="${esc(m.name)}"><td>${esc(m.date)}</td><td>${esc(m.corp)}</td><td>${esc(m.team)}</td><td>${esc(m.name)}</td><td class="w">${esc(m.before) || '-'}</td><td class="w">${esc(m.after) || '-'}</td><td><span class="tag">${esc(m.kind)}</span></td><td class="muted w">${esc(m.note)}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">없음</td></tr>'}
+    </tbody></table></div>
+    <div class="note">인사현황에 없는 인원(퇴사자, 스토어·카페·코리아 소속 등)의 발령은 제외</div></div>
+
+  <div class="sec" id="s-list">직원 명단 <small>${rows.length}명 · 행 클릭 시 개인별 보기</small></div>
+  <div class="card"><h2><span></span><input type="search" id="q" placeholder="성명·부서·직위·코드 검색" value="${esc(st.q)}" style="width:220px"></h2>
+    <div class="tablewrap"><table><thead><tr>${th('code','코드')}${th('name','성명')}${st.corp ? '' : th('corp','법인')}${th('team','부서')}${th('pos','직위')}${th('role','직책')}${th('hire','입사일')}${th('tenure','근속','num')}${th('aw','포상','num')}${th('amt','포상금','num')}${PAY ? th('pay','2026 급여','num') : ''}</tr></thead><tbody>
+    ${rows.map(p => { const l = p.awards.filter(yOk); return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.code)}</td><td>${esc(p.name)}</td>${st.corp ? '' : `<td>${corpShort(p.corp)}</td>`}<td>${esc(p.team)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="num">${l.length || '-'}</td><td class="num">${won(sum(l, a => a.amount))}</td>${PAY ? `<td class="num">${won(p.pay)}</td>` : ''}</tr>`; }).join('') || '<tr><td colspan="11" class="empty">없음</td></tr>'}
+    </tbody></table></div></div>
+
+  <div class="sec" id="s-awlist">개인 포상 전체 내역 <small>${arows.length}건 · ${ylabel()}</small></div>
+  <div class="card"><h2><span></span><input type="search" id="aq" placeholder="성명·부서·포상명 검색" value="${esc(st.aq)}" style="width:220px"></h2>
+    <div class="tablewrap"><table><thead><tr>${ath('year','연도')}${ath('name','성명')}${ath('team','부서')}${ath('cat','유형')}${ath('award','포상내역')}${ath('amount','포상금','num')}</tr></thead><tbody>
+    ${arows.map(a => `<tr class="click" data-person="${esc(a.name)}"><td>${a.year}</td><td>${esc(a.name)}</td><td>${esc(P[a.name].team)}</td><td>${esc(a.cat)}</td><td>${chip(a)}</td><td class="num">${won(a.amount)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">내역 없음</td></tr>'}
+    </tbody></table></div>
+    <div class="note">${AMT_NOTE}. 2017~2022년은 워크샵 명단의 연도별 이력 기준(금액 없음).</div>${CAT_LEGEND()}</div>`;
+}
+
+/* ---------- 팀별 ---------- */
+function viewTeam(){
+  const ps = people();
+  const TS = teamOk() ? teamStats() : [];
+  const teams = [...group(ps, tkey)].map(([k, mem]) => ({k, corp:k.split('|')[0], team:tname(k), mem, n:mem.length, ten:avg(mem, p => p.tenure), aw:awOf(mem).length}))
+    .sort((a, b) => a.corp.localeCompare(b.corp) || b.n - a.n);
+  if (!st.team || !teams.find(t => t.k === st.team)) st.team = teams[0]?.k;
+  const T = teams.find(t => t.k === st.team);
+  let detail = '<div class="empty">부서를 선택하세요</div>';
+  if (T){
+    const mem = [...T.mem].sort((a, b) => POS.indexOf(a.pos) - POS.indexOf(b.pos) || (a.hire || '').localeCompare(b.hire || ''));
+    const ranked = mem.filter(p => p.hasRank);
+    const names = new Set(mem.map(p => p.name));
+    const mv = D.moves.filter(m => names.has(m.name));
+    const A = awOf(mem);
+    const tsx = TS.find(t => TEAMMAP[t.team] === T.k);
+    detail = kpis([
+      ['인원', T.n + '명', `평균 근속 ${yrs(T.ten)} · 평균 ${avg(mem, p => p.age) ? avg(mem, p => p.age).toFixed(1) : '-'}세`],
+      ['개인포상', A.length + '건', `수상자 ${new Set(A.map(a => a.name)).size}명 · ${ylabel()}`],
+      ['개인 포상금', man(sum(A, a => a.amount)), '2023년 실적분부터'],
+      ['2026 팀포상', tsx ? man(tsx.budget) : '-', tsx ? `사용 ${man(tsx.used)} · 잔액 ${man(tsx.budget - tsx.used)} · ${pct(tsx.used, tsx.budget)}` : '팀포상(카드) 대상 아님'],
+    ]) + `<div class="card"><h2>${esc(T.team)} 구성원 · 개인포상 <small>${ylabel()}</small></h2>
+      <div class="tablewrap" style="max-height:none"><table><thead><tr><th>성명</th><th>직위</th><th>직책</th><th>입사일</th><th class="num">근속</th><th>최근 발령</th><th>포상내역</th><th class="num">포상금</th></tr></thead><tbody>
+      ${mem.map(p => { const l = p.awards.filter(yOk);
+        return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="muted w">${esc(p.hist[p.hist.length - 1] || '')}</td>
+        <td class="w aw">${l.length ? [...group(l, a => a.year)].map(([y, g]) => `<div><span class="muted">${y}</span> ${g.map(chip).join('')}</div>`).join('') : '<span class="muted">-</span>'}</td><td class="num">${won(sum(l, a => a.amount))}</td></tr>`; }).join('')}
+      </tbody></table></div>${CAT_LEGEND()}</div>
+      ${tsx ? `<div class="grid2">
+        <div class="card"><h2>2026 팀포상 지급 <small>${tsx.b.length}건 · ${won(tsx.budget)}</small></h2>
+          <ul class="list">${tsx.b.map(b => `<li><span class="d">${b.month}월</span><span>${esc(b.purpose)}</span><span class="a">${won(b.amount)}</span></li>`).join('')}</ul></div>
+        <div class="card"><h2>팀포상금 사용 <small>${tsx.s.length}건 · ${won(tsx.used)}</small></h2>
+          ${tsx.s.length ? `<ul class="list">${[...tsx.s].sort((a, b) => b.date.localeCompare(a.date)).map(s => `<li><span class="d">${s.date.slice(5)}</span><span>${esc(s.memo)} <span class="muted">${esc(s.place)}</span></span><span class="a">${won(s.amount)}</span></li>`).join('')}</ul>` : '<div class="empty">사용 내역 없음</div>'}
+          <div class="note">잔액 ${won(tsx.budget - tsx.used)}원 · 사용률 ${pct(tsx.used, tsx.budget)}</div></div>
+      </div>` : ''}
+      ${ranked.length ? `<div class="card"><h2>2026년 월별 영업평가 순위 (개인) <small>숫자가 작을수록 상위</small></h2>
+        <div class="tablewrap" style="max-height:none"><table class="heat"><thead><tr><th>성명</th>${D.months.map(m => `<th>${m}</th>`).join('')}</tr></thead><tbody>
+        ${ranked.map(p => `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td>${p.ranks.map(r => `<td>${rk(r)}</td>`).join('')}</tr>`).join('')}
+        </tbody></table></div>${RK_LEGEND}</div>` : ''}
+      <div class="grid2">
+        <div class="card"><h2>직위 구성</h2>${hbars(counts(mem, p => p.pos, POS))}<h3>개인포상 유형</h3>${hbars(CATS.map(c => [c, A.filter(a => a.cat === c).length]).filter(e => e[1])) || '<div class="muted">없음</div>'}</div>
+        <div class="card"><h2>2026년 인사발령 <small>${mv.length}건</small></h2>
+          ${mv.length ? `<ul class="list">${mv.map(m => `<li><span class="d">${esc(m.date)}</span><span><b>${esc(m.name)}</b> ${esc(m.before) || ''} → ${esc(m.after) || ''} <span class="tag">${esc(m.kind)}</span></span></li>`).join('')}</ul>` : '<div class="empty">없음</div>'}</div>
+      </div>`;
+  }
+  return `<div class="split">
+    <div><div class="tablewrap side" style="max-height:740px"><table><thead><tr><th>부서</th><th class="num">인원</th><th class="num">포상</th></tr></thead><tbody>
+    ${teams.map(t => `<tr class="click ${t.k === st.team ? 'sel' : ''}" data-team="${esc(t.k)}"><td>${esc(t.team)}<div class="muted" style="font-size:11px">${corpShort(t.corp)}${TS.find(x => TEAMMAP[x.team] === t.k) ? ' · 팀포상' : ''}</div></td><td class="num">${t.n}</td><td class="num">${t.aw || '-'}</td></tr>`).join('')}
+    </tbody></table></div></div>
+    <div>${detail}</div></div>`;
+}
+
+/* ---------- 개인별 ---------- */
+function payDl(p){
+  if (!PAY) return '';
+  const r = p.payR;
+  if (!r) return `<dl><dt>급여</dt><dd class="muted">${p.corp === '디오니' ? 'sERP 지급 내역 없음' : '엘앤비 sERP 미연동'}</dd></dl>`;
+  return `<dl><dt>${esc(PAY.lastLabel)} 급여</dt><dd>${won(r.last)}원</dd>
+    <dt>2026 누적</dt><dd><b>${won(r.y2026)}원</b> <span class="muted">${r.m2026}개월</span></dd>
+    <dt>2025 연간</dt><dd>${won(r.y2025)}원</dd></dl>`;
+}
+const rate = (a, b) => a && b ? (a / b - 1) * 100 : null;
+const rateTd = (v, weak) => v == null ? '<td class="num muted">-</td>' : `<td class="num ${weak ? 'muted' : v > 0.05 ? 'up' : v < -0.05 ? 'dn' : 'muted'}">${v > 0.05 ? '▲' : v < -0.05 ? '▼' : ''}${Math.abs(v).toFixed(1)}%</td>`;
+function payCard(p){
+  if (!PAY) return '';
+  if (!p.payR) return p.corp === '디오니' ? '' : `<div class="card"><h2>연봉현황</h2><div class="empty">엘앤비 sERP 미연동</div></div>`;
+  const ys = p.payY;
+  if (!ys.length) return '';
+  const avg = y => y.months ? y.amt / y.months : 0;
+  const curY = Math.max(...ys.map(y => y.y)), curM = parseInt(PAY.lastLabel) || 12;
+  const isPart = y => y.months < (y.y === curY ? curM : 12);
+  const rows = ys.map((y, i) => {
+    const pv = ys[i + 1] && ys[i + 1].y === y.y - 1 ? ys[i + 1] : null;
+    const part = isPart(y), weak = part || (pv && isPart(pv));
+    return `<tr><td>${y.y}년</td><td class="num">${y.months}개월${part ? ' <span class="muted">*</span>' : ''}</td><td class="num">${won(y.amt)}</td><td class="num">${won(avg(y))}</td>
+      ${rateTd(pv ? rate(avg(y), avg(pv)) : null, weak)}<td class="num">${won(y.base)}</td>${rateTd(pv ? rate(y.base, pv.base) : null)}</tr>`;
+  }).join('');
+  const f = ys[ys.length - 1], l = ys[0];
+  const tot = ys.length > 1 ? `${f.y}→${l.y} 기본급 ${rate(l.base, f.base) >= 0 ? '+' : ''}${rate(l.base, f.base).toFixed(1)}%` : '';
+  return `<div class="card"><h2>연봉현황 <small>sERP 급여 지급액 기준${tot ? ' · ' + tot : ''}</small></h2>
+    <div class="tablewrap" style="max-height:none"><table><thead><tr><th>연도</th><th class="num">지급월수</th><th class="num">연간 지급총액</th><th class="num">월평균 지급액</th><th class="num">전년 대비</th><th class="num">기본급</th><th class="num">기본급 증감률</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="note">지급총액은 기본급·수당·상여 등 지급항목 합계(공제 전). 2026년은 ${esc(PAY.lastLabel)}까지 누적이라 전년 대비는 월평균으로 비교합니다. * 표시는 입사·휴직·퇴사 등으로 일부 월만 지급된 해이며, 이 해가 걸린 전년 대비는 회색으로 표시합니다. 기본급은 해당 연도 최고 월 기본급.</div></div>`;
+}
+function viewPerson(){
+  const list = people().filter(p => !st.pq || (p.name + p.team + p.code).includes(st.pq))
+    .sort((a, b) => a.corp.localeCompare(b.corp) || a.team.localeCompare(b.team) || POS.indexOf(a.pos) - POS.indexOf(b.pos) || a.name.localeCompare(b.name));
+  if (!st.person || !P[st.person]) st.person = list[0]?.name;
+  const p = P[st.person];
+  let detail = '<div class="empty">직원을 선택하세요</div>';
+  if (p){
+    const l = p.awards.filter(yOk);
+    const byY = [...group(l, a => a.year)];
+    detail = `<div class="card"><div class="profile">
+        <div><div class="name">${esc(p.name)}</div><div class="muted">${esc(p.corp)} · ${esc(p.team)}</div>
+          <div style="margin-top:6px">${p.pos ? `<span class="tag">${esc(p.pos)}</span>` : ''}${p.role ? `<span class="tag">${esc(p.role)}</span>` : ''}</div></div>
+        <dl><dt>코드</dt><dd>${esc(p.code) || '-'}</dd><dt>생년월일</dt><dd>${esc(p.birth) || '-'} ${p.age != null ? `<span class="muted">(만 ${p.age}세)</span>` : ''}</dd>
+            <dt>입사일</dt><dd>${esc(p.hire) || '-'}</dd><dt>근속</dt><dd>${esc(p.tenureText) || '-'}</dd></dl>
+        <dl><dt>개인포상</dt><dd><b>${l.length}건</b> <span class="muted">${plabel(p)}</span></dd><dt>포상금</dt><dd>${won(sum(l, a => a.amount))}${sum(l, a => a.amount) ? '원' : ''}</dd>
+            <dt>최근 포상</dt><dd>${byY[0] ? byY[0][0] + '년' : '-'}</dd><dt>2026 발령</dt><dd>${p.moves.length}건</dd></dl>${payDl(p)}
+      </div></div>
+      ${p.hasRank ? `<div class="card"><h2>2026년 월별 영업평가 순위 <small>숫자가 작을수록 상위</small></h2>
+        <div class="tablewrap" style="max-height:none"><table class="heat"><thead><tr>${D.months.map(m => `<th>${m}</th>`).join('')}</tr></thead><tbody><tr>${p.ranks.map(r => `<td>${rk(r)}</td>`).join('')}</tr></tbody></table></div>${RK_LEGEND}</div>` : ''}
+      <div class="grid2">
+        <div class="card"><h2>발령사항</h2>
+          ${p.hist.length ? `<ul class="list">${p.hist.map(h => { const m = /^(\d{4}년(?:\s*\d{1,2}월)?)\s*(.*)$/.exec(h); return `<li><span class="d">${esc(m ? m[1] : '')}</span><span>${esc(m ? m[2] : h)}</span></li>`; }).join('')}</ul>` : '<div class="empty">기록 없음</div>'}
+          ${p.moves.length ? `<h3>2026년 인사발령 상세</h3><ul class="list">${p.moves.map(m => `<li><span class="d">${esc(m.date)}</span><span>${esc(m.before) || '-'} → ${esc(m.after) || '-'} <span class="tag">${esc(m.kind)}</span>${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}</span></li>`).join('')}</ul>` : ''}
+        </div>
+        <div class="card"><h2>포상내역 <small>${l.length}건</small></h2>
+          ${byY.length ? `<ul class="list">${byY.map(([y, g]) => `<li><span class="d">${y}년</span><span>${g.map(a => `${chip(a)}${a.amount ? `<span class="muted" style="font-size:12px;margin-right:8px">${won(a.amount)}원</span>` : ''}`).join('')}</span></li>`).join('')}</ul>` : '<div class="empty">포상 내역 없음</div>'}
+          ${CAT_LEGEND()}
+        </div>
+      </div>
+      ${payCard(p)}`;
+  }
+  return `<div class="split">
+    <div><input type="search" id="pq" placeholder="성명·부서·코드 검색" value="${esc(st.pq)}" style="width:100%;margin-bottom:8px">
+    <div class="plist">${list.map(x => `<div class="${x.name === st.person ? 'on' : ''}" data-person="${esc(x.name)}"><span>${esc(x.name)} <span class="m">${esc(x.pos)}</span></span><span class="m">${st.corp ? '' : corpShort(x.corp) + ' · '}${esc(x.team)}</span></div>`).join('') || '<div class="empty">없음</div>'}</div>
+    <div class="note">${list.length}명 · 법인·부서·직위 순</div></div>
+    <div>${detail}</div></div>`;
+}
+
+/* ---------- 렌더 ---------- */
+function render(){
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === st.view));
+  $('#jump').innerHTML = st.view === 'all' ? JUMPS.map(([id, t]) => `<a href="#${id}">${t}</a>`).join('') : '';
+  $('#app').innerHTML = st.view === 'all' ? viewAll() : st.view === 'team' ? viewTeam() : viewPerson();
+  ['q','mq','pq','aq'].forEach(id => { const el = $('#' + id); if (el) el.oninput = e => { st[id] = e.target.value.trim(); const pos = e.target.selectionStart; const y = window.scrollY; render(); window.scrollTo(0, y); const n = $('#' + id); n.focus({preventScroll:true}); n.setSelectionRange(pos, pos); }; });
+}
+function toDetail(){
+  const d = document.querySelector('.split > div:nth-child(2)');
+  if (d && window.innerWidth <= 900) d.scrollIntoView({block:'start'}); else window.scrollTo(0, 0);
+}
+function keepScroll(fn){ const y = window.scrollY; fn(); render(); window.scrollTo(0, y); }
+document.addEventListener('click', e => {
+  if (e.target.closest('#jump a')) return;
+  const nav = e.target.closest('nav button'); if (nav){ st.view = nav.dataset.v; render(); window.scrollTo(0, 0); saveHist(); return; }
+  const s = e.target.closest('[data-sort]'); if (s){ const k = s.dataset.sort; keepScroll(() => st.sort = {k, d: st.sort.k === k ? -st.sort.d : (['tenure','aw','amt','pay'].includes(k) ? -1 : 1)}); return; }
+  const as = e.target.closest('[data-asort]'); if (as){ const k = as.dataset.asort; keepScroll(() => st.asort = {k, d: st.asort.k === k ? -st.asort.d : (['year','amount'].includes(k) ? -1 : 1)}); return; }
+  const y = e.target.closest('[data-year]'); if (y){ keepScroll(() => { st.year = st.year == y.dataset.year ? '' : y.dataset.year; $('#fYear').value = st.year; }); return; }
+  const t = e.target.closest('[data-team]'); if (t){ st.team = t.dataset.team; render(); toDetail(); saveHist(); return; }
+  const p = e.target.closest('[data-person]'); if (p && P[p.dataset.person]){ const inList = !!p.closest('.plist'); st.person = p.dataset.person; st.view = 'person'; if (!inList) st.pq = ''; render(); toDetail(); saveHist(); }
+});
+$('#fCorp').onchange = e => { st.corp = e.target.value; render(); };
+$('#fYear').onchange = e => { keepScroll(() => st.year = e.target.value); };
+
+/* ---------- 뒤로가기/앞으로가기: 탭·팀·개인 선택을 브라우저 기록에 남김 ---------- */
+const GH = (typeof google !== 'undefined' && google.script && google.script.history) ? google.script.history : null;
+const histKey = () => ({view: st.view, team: st.team || '', person: st.person || ''});
+let lastHist = JSON.stringify(histKey()), prevHist = histKey(), clickY = 0;
+document.addEventListener('click', () => { clickY = window.scrollY; }, true);  // 이동 직전 스크롤 위치
+function saveHist(){
+  const s = histKey(), k = JSON.stringify(s);
+  if (k === lastHist) return;
+  const back = Object.assign({}, prevHist, {y: clickY});   // 지금 화면 기록에 스크롤 위치 저장
+  if (GH){ GH.replace(back, {}); GH.push(s, {}); } else { history.replaceState(back, ''); history.pushState(s, ''); }
+  lastHist = k; prevHist = s;
+}
+function restoreHist(s){
+  if (!s || !s.view) return;
+  st.view = s.view; st.team = s.team || null; st.person = s.person || null;
+  prevHist = histKey(); lastHist = JSON.stringify(prevHist);
+  render(); window.scrollTo(0, s.y || 0);
+}
+if (GH){ GH.replace(histKey(), {}); GH.setChangeHandler(e => restoreHist(e.state)); }
+else { history.replaceState(histKey(), ''); window.addEventListener('popstate', e => restoreHist(e.state)); }
+render();
+}
+
+/* ---------- 접속 비밀번호 ---------- */
+const TK = 'hr_gate_token';
+const gEl = id => document.getElementById(id);
+function gateShow(msg){
+  document.body.classList.add('locked'); gEl('gate').hidden = false;
+  gEl('gmsg').textContent = msg || ''; gEl('gbtn').disabled = false; gEl('gbtn').textContent = '확인';
+  const i = gEl('gpw'); i.value = ''; i.focus();
+}
+function gateLoad(code){
+  let token = '';
+  try { token = code ? '' : (localStorage.getItem(TK) || ''); } catch (e) {}
+  if (!code && !token){ gateShow(''); return; }
+  gEl('gate').hidden = false; gEl('gbtn').disabled = true; gEl('gbtn').textContent = '불러오는 중…'; gEl('gmsg').textContent = '';
+  fetchData(code || '', token).then(r => {
+    if (r && r.data){
+      try { localStorage.setItem(TK, r.token); } catch (e) {}
+      gEl('gate').hidden = true; document.body.classList.remove('locked');
+      boot(JSON.parse(r.data));
+    } else {
+      if (!code){ try { localStorage.removeItem(TK); } catch (e) {} }
+      gateShow(r && r.error);
+    }
+  }).catch(e => gateShow('불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요. (' + (e && e.message || e) + ')'));
+}
+// Apps Script 안에서 열리면 google.script.run, GitHub Pages에서 열리면 웹앱 주소로 직접 요청
+const API = 'https://script.google.com/macros/s/AKfycbwHftTxw4KMthdFxzTcvdxi63g0jum2YYV77zs9kcBfJyHWx8ehQs07Z8kYDmBvW7u5/exec';
+function fetchData(code, token){
+  if (typeof google !== 'undefined' && google.script && google.script.run)
+    return new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler(no).getData(code, token));
+  return fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ code, token }) }).then(r => r.json());
+}
+gEl('gform').addEventListener('submit', e => { e.preventDefault(); const v = gEl('gpw').value.trim(); if (v) gateLoad(v); });
+gateLoad('');
+</script>
+</body>
+</html>
