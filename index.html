@@ -176,9 +176,10 @@ const TEAMMAP = {'전주전북팀':'디오니|전주전북팀','광주전남팀'
 /* 급여(sERP): D.pay = {lastLabel, rows:{사번:{y2025,y2026,m2026,last}}} — 없으면 급여 표시 안 함 */
 const PAY = D.pay && D.pay.rows ? D.pay : null;
 D.people.forEach(p => {
-  const pr = PAY && p.corp === '디오니' ? PAY.rows[p.code] : null;  // 사번은 법인마다 따로 매겨지므로 디오니+성명 일치만
+  const pk = p.corp === '디오니' ? p.code : p.corp + '|' + p.code;  // 사번은 법인마다 따로 매겨지므로 법인+사번+성명 일치만
+  const pr = PAY ? PAY.rows[pk] : null;
   p.payR = pr && pr.name === p.name ? pr : null; p.pay = p.payR ? p.payR.y2026 : null;
-  const py = p.payR && PAY.years ? (PAY.years[p.code] || []).filter(y => y.name === p.name) : [];
+  const py = p.payR && PAY.years ? (PAY.years[pk] || []).filter(y => y.name === p.name) : [];
   p.payY = py.sort((a, b) => b.y - a.y);
   const h = p.hire ? new Date(p.hire) : null;
   p.tenure = h ? (BASE - h) / (365.25 * 864e5) : null;
@@ -423,7 +424,7 @@ function viewTeam(){
 function payDl(p){
   if (!PAY) return '';
   const r = p.payR;
-  if (!r) return `<dl><dt>급여</dt><dd class="muted">${p.corp === '디오니' ? 'sERP 지급 내역 없음' : '엘앤비 sERP 미연동'}</dd></dl>`;
+  if (!r) return `<dl><dt>급여</dt><dd class="muted">sERP 지급 내역 없음</dd></dl>`;
   return `<dl><dt>${esc(PAY.lastLabel)} 급여</dt><dd>${won(r.last)}원</dd>
     <dt>2026 누적</dt><dd><b>${won(r.y2026)}원</b> <span class="muted">${r.m2026}개월</span></dd>
     <dt>2025 연간</dt><dd>${won(r.y2025)}원</dd></dl>`;
@@ -432,7 +433,7 @@ const rate = (a, b) => a && b ? (a / b - 1) * 100 : null;
 const rateTd = (v, weak) => v == null ? '<td class="num muted">-</td>' : `<td class="num ${weak ? 'muted' : v > 0.05 ? 'up' : v < -0.05 ? 'dn' : 'muted'}">${v > 0.05 ? '▲' : v < -0.05 ? '▼' : ''}${Math.abs(v).toFixed(1)}%</td>`;
 function payCard(p){
   if (!PAY) return '';
-  if (!p.payR) return p.corp === '디오니' ? '' : `<div class="card"><h2>연봉현황</h2><div class="empty">엘앤비 sERP 미연동</div></div>`;
+  if (!p.payR) return '';
   const ys = p.payY;
   if (!ys.length) return '';
   const avg = y => y.months ? y.amt / y.months : 0;
