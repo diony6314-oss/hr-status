@@ -79,6 +79,7 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
 th.c,td.c{text-align:center}
 tr.click{cursor:pointer}
 tr.click:hover td{background:#f7f9fb}
+tr.sel td{background:#eef3f8;font-weight:600}
 tr.sel td{background:var(--accent-bg)}
 tfoot td{font-weight:700;background:#fafbfc}
 td{white-space:nowrap}
@@ -202,7 +203,7 @@ $('#src').textContent = `기준일 ${D.base} · ${D.hrSrc ? D.hrSrc + ' · ' : '
 const AYEARS = [...new Set(D.awards.map(a => a.year))].sort((a, b) => b - a);
 $('#fYear').innerHTML = '<option value="">전체</option>' + AYEARS.map(y => `<option>${y}</option>`).join('');
 
-const st = {view:'all', corp:'', year:'', team:null, person:null, q:'', pq:'', mq:'', aq:'', sort:{k:'team', d:1}, asort:{k:'year', d:-1}, pcorp:'', pyear:'', pexec:false, psort:{k:'ann', d:-1}};
+const st = {view:'all', corp:'', year:'', team:null, person:null, q:'', pq:'', mq:'', aq:'', sort:{k:'team', d:1}, asort:{k:'year', d:-1}, pcorp:'', pyear:'', pexec:false, psort:{k:'ann', d:-1}, pteam:'', pf:null, gsort:{}};
 const people = () => D.people.filter(p => !st.corp || p.corp === st.corp);
 const yOk = a => !st.year || a.year == st.year;
 const awOf = ps => ps.flatMap(p => p.awards.filter(yOk));
@@ -530,13 +531,25 @@ function payRows(){
             raise: full25 && r.m2026 === curM ? (mAvg / (y25.amt / 12) - 1) * 100 : null};
   });
 }
-function grpTable(title, rows, keyFn, order){
-  const g = group(rows, keyFn);
-  const keys = order ? order.filter(k => g.has(k)).concat([...g.keys()].filter(k => !order.includes(k))) : [...g.keys()].sort((a, b) => avg(g.get(b), x => x.ann) - avg(g.get(a), x => x.ann));
+/* 재직자 분석 구분: 행을 누르면 그 구분으로 좁혀 전체를 다시 집계 */
+const PDIM = {
+  pos:  {label:'직위', fn: x => x.p.pos || '미상'},
+  band: {label:'근속', fn: x => tenureBand(x.p.tenure)},
+  age:  {label:'연령대', fn: x => ageBand(x.p.age)},
+  team: {label:'부서', fn: x => (st.pcorp ? '' : corpShort(x.p.corp) + ' · ') + x.p.team},
+};
+function grpTable(title, rows, dim, order){
+  const g = group(rows, PDIM[dim].fn);
+  const s = st.gsort[dim] || {k:'avg', d:-1};
+  const val = k => s.k === 'n' ? g.get(k).length : avg(g.get(k), x => x.ann);
+  const ordIdx = k => { const i = order ? order.indexOf(k) : -1; return i < 0 ? 999 : i; };
+  const keys = [...g.keys()].sort((a, b) => s.k === 'key' ? (ordIdx(a) - ordIdx(b) || a.localeCompare(b, 'ko')) * s.d : (val(a) - val(b)) * s.d || b.localeCompare(a, 'ko'));
   const mx = Math.max(1, ...keys.map(k => avg(g.get(k), x => x.ann)));
-  return `<div class="card"><h2>${title}</h2><div class="tablewrap" style="max-height:none"><table><thead><tr><th>구분</th><th class="num">인원</th><th class="num">평균</th><th></th><th class="num">중위</th><th class="num">최저~최고</th><th class="num">전년 대비</th></tr></thead><tbody>
+  const th = (k, label, cls = '') => `<th class="${cls}" data-gsort="${dim}|${k}" style="cursor:pointer">${label}${s.k === k ? (s.d > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+  const on = st.pf && st.pf.dim === dim;
+  return `<div class="card"><h2>${title} <small>행 클릭 시 해당 ${PDIM[dim].label}만 다시 집계</small></h2><div class="tablewrap" style="max-height:none"><table><thead><tr>${th('key','구분')}${th('n','인원','num')}${th('avg','평균','num')}<th></th><th class="num">중위</th><th class="num">최저~최고</th><th class="num">전년 대비</th></tr></thead><tbody>
     ${keys.map(k => { const l = g.get(k), a = l.map(x => x.ann), rs = l.map(x => x.raise).filter(v => v != null), m = avg(l, x => x.ann);
-      return `<tr><td>${esc(k)}</td><td class="num">${l.length}</td><td class="num"><b>${man(m)}</b></td><td style="width:22%"><span class="pbar" style="width:${m / mx * 100}%"></span></td><td class="num">${man(median(a))}</td><td class="num muted">${man(Math.min(...a))}~${man(Math.max(...a))}</td><td class="num">${rs.length ? sgn(median(rs)) : '-'}</td></tr>`; }).join('')}
+      return `<tr class="click${on && st.pf.v === k ? ' sel' : ''}" data-pf="${dim}|${esc(k)}"><td>${esc(k)}</td><td class="num">${l.length}</td><td class="num"><b>${man(m)}</b></td><td style="width:22%"><span class="pbar" style="width:${m / mx * 100}%"></span></td><td class="num">${man(median(a))}</td><td class="num muted">${man(Math.min(...a))}~${man(Math.max(...a))}</td><td class="num">${rs.length ? sgn(median(rs)) : '-'}</td></tr>`; }).join('')}
     </tbody></table></div></div>`;
 }
 function moveCard(){
@@ -582,7 +595,14 @@ function viewPay(){
 
   // 재직자 분석 (인원현황이 있는 법인만)
   const hrCorps = [...new Set(D.people.map(p => p.corp))];
-  let R = payRows().filter(x => (!st.pcorp || x.p.corp === st.pcorp) && (st.pexec || !isExec(x.p)));
+  const R0 = payRows().filter(x => (!st.pcorp || x.p.corp === st.pcorp) && (st.pexec || !isExec(x.p)));
+  // 부서 선택(법인|부서) — 부서는 평균 연봉 높은 순으로 나열
+  const tg = group(R0, x => x.p.corp + '|' + x.p.team);
+  const teamOpts = [...tg.keys()].sort((a, b) => avg(tg.get(b), x => x.ann) - avg(tg.get(a), x => x.ann));
+  if (st.pteam && !tg.has(st.pteam)) st.pteam = '';
+  const R1 = R0.filter(x => !st.pteam || x.p.corp + '|' + x.p.team === st.pteam);
+  if (st.pf && !R1.some(x => PDIM[st.pf.dim].fn(x) === st.pf.v)) st.pf = null;
+  let R = R1.filter(x => !st.pf || PDIM[st.pf.dim].fn(x) === st.pf.v);
   const noHr = st.pcorp && !hrCorps.includes(st.pcorp);
   const anns = R.map(x => x.ann), rs = R.map(x => x.raise).filter(v => v != null);
   const k = st.psort.k, d = st.psort.d;
@@ -623,7 +643,10 @@ function viewPay(){
 
   <div class="sec">재직자 연봉 분석 <small>인원현황 재직자 · ${LY}년 연환산(월평균 지급액×12)</small></div>
   ${noHr ? `<div class="card empty">${esc(st.pcorp)}는 인원현황(직위·부서·입사일) 자료가 없어 재직자 분석이 없습니다. 위 급여 총액만 집계됩니다.</div>` : `
-  <div class="ptools"><label><input type="checkbox" id="pExec" ${st.pexec ? 'checked' : ''}> 임원 포함</label><span class="muted">${R.length}명${st.pcorp ? '' : ' (' + [...new Set(R.map(x => corpShort(x.p.corp)))].join('·') + ')'}</span></div>
+  <div class="ptools"><label>부서 <select id="pTeam"><option value="">전체</option>${teamOpts.map(k => { const [c, t] = k.split('|'); return `<option value="${esc(k)}" ${k === st.pteam ? 'selected' : ''}>${st.pcorp ? '' : esc(corpShort(c)) + ' · '}${esc(t)} (${tg.get(k).length}명 · ${man(avg(tg.get(k), x => x.ann))})</option>`; }).join('')}</select></label>
+    <label><input type="checkbox" id="pExec" ${st.pexec ? 'checked' : ''}> 임원 포함</label>
+    ${st.pf ? `<span class="chip" data-pfclear style="cursor:pointer">${PDIM[st.pf.dim].label}: ${esc(st.pf.v)} ✕</span>` : ''}
+    <span class="muted">${R.length}명${st.pcorp ? '' : ' (' + [...new Set(R.map(x => corpShort(x.p.corp)))].join('·') + ')'}</span></div>
   ${kpis([
     ['평균 연봉', man(avg(R, x => x.ann)), `연환산 · ${R.length}명`],
     ['중위 연봉', man(median(anns)), anns.length ? `${man(Math.min(...anns))} ~ ${man(Math.max(...anns))}` : ''],
@@ -631,12 +654,12 @@ function viewPay(){
     [`${LY}년 누적 지급 (재직자)`, eok(sum(R, x => x.y26)), `${LY - 1}년 ${eok(sum(R, x => x.y25))}`],
   ])}
   <div class="grid2">
-    ${grpTable('직위별', R, x => x.p.pos || '미상', POS.concat(EXEC))}
-    ${grpTable('근속구간별', R, x => tenureBand(x.p.tenure), BANDS)}
+    ${grpTable('직위별', R, 'pos', POS.concat(EXEC))}
+    ${grpTable('근속구간별', R, 'band', BANDS)}
   </div>
   <div class="grid2">
-    ${grpTable('연령대별', R, x => ageBand(x.p.age), AGES)}
-    ${grpTable('부서별 <small>평균 높은 순</small>', R, x => (st.pcorp ? '' : corpShort(x.p.corp) + ' · ') + x.p.team)}
+    ${grpTable('연령대별', R, 'age', AGES)}
+    ${grpTable('부서별', R, 'team')}
   </div>
   <div class="card"><h2>개인별 연봉 <small>행 클릭 시 개인별 보기</small></h2>
     <div class="tablewrap"><table><thead><tr>${pth('name','성명')}${st.pcorp ? '' : '<th>법인</th>'}${pth('team','부서')}${pth('pos','직위')}${pth('tenure','근속','num')}${pth('y25', (LY - 1) + ' 연간','num')}${pth('y26', LY + ' 누적','num')}${pth('ann','연환산','num')}${pth('raise','전년 대비','num')}</tr></thead><tbody>
@@ -670,6 +693,7 @@ function render(keep){
   const pc = $('#pCorp'); if (pc) pc.onchange = e => keepScroll(() => st.pcorp = e.target.value);
   const py = $('#pYear'); if (py) py.onchange = e => keepScroll(() => st.pyear = e.target.value);
   const pe = $('#pExec'); if (pe) pe.onchange = e => keepScroll(() => st.pexec = e.target.checked);
+  const pt = $('#pTeam'); if (pt) pt.onchange = e => keepScroll(() => { st.pteam = e.target.value; if (st.pf && st.pf.dim === 'team') st.pf = null; });
   ['q','mq','pq','aq'].forEach(id => { const el = $('#' + id); if (el) el.oninput = e => {
     const v = e.target.value.trim(); if (st[id] === v) return; st[id] = v;
     const y = window.scrollY; render(e.target); window.scrollTo(0, y); }; });
@@ -685,6 +709,9 @@ document.addEventListener('click', e => {
   const s = e.target.closest('[data-sort]'); if (s){ const k = s.dataset.sort; keepScroll(() => st.sort = {k, d: st.sort.k === k ? -st.sort.d : (['tenure','aw','amt','pay'].includes(k) ? -1 : 1)}); return; }
   const as = e.target.closest('[data-asort]'); if (as){ const k = as.dataset.asort; keepScroll(() => st.asort = {k, d: st.asort.k === k ? -st.asort.d : (['year','amount'].includes(k) ? -1 : 1)}); return; }
   const ps = e.target.closest('[data-psort]'); if (ps){ const k = ps.dataset.psort; keepScroll(() => st.psort = {k, d: st.psort.k === k ? -st.psort.d : (['tenure','y25','y26','ann','raise'].includes(k) ? -1 : 1)}); return; }
+  const gs = e.target.closest('[data-gsort]'); if (gs){ const [dim, k] = gs.dataset.gsort.split('|'); const cur = st.gsort[dim] || {k:'avg', d:-1}; keepScroll(() => st.gsort[dim] = {k, d: cur.k === k ? -cur.d : (k === 'key' ? 1 : -1)}); return; }
+  const pf = e.target.closest('[data-pf]'); if (pf){ const s = pf.dataset.pf, i = s.indexOf('|'), dim = s.slice(0, i), v = s.slice(i + 1); keepScroll(() => st.pf = st.pf && st.pf.dim === dim && st.pf.v === v ? null : {dim, v}); return; }
+  if (e.target.closest('[data-pfclear]')){ keepScroll(() => st.pf = null); return; }
   const pyb = e.target.closest('[data-pyear]'); if (pyb){ keepScroll(() => st.pyear = pyb.dataset.pyear); return; }
   const y = e.target.closest('[data-year]'); if (y){ keepScroll(() => { st.year = st.year == y.dataset.year ? '' : y.dataset.year; $('#fYear').value = st.year; }); return; }
   const t = e.target.closest('[data-team]'); if (t){ st.team = t.dataset.team; render(); toDetail(); saveHist(); return; }
