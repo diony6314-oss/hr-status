@@ -539,25 +539,27 @@ function grpTable(title, rows, keyFn, order){
       return `<tr><td>${esc(k)}</td><td class="num">${l.length}</td><td class="num"><b>${man(m)}</b></td><td style="width:22%"><span class="pbar" style="width:${m / mx * 100}%"></span></td><td class="num">${man(median(a))}</td><td class="num muted">${man(Math.min(...a))}~${man(Math.max(...a))}</td><td class="num">${rs.length ? sgn(median(rs)) : '-'}</td></tr>`; }).join('')}
     </tbody></table></div></div>`;
 }
-function moveCard(shown, years){
-  // 법인 간 대신 지급분: 소속 법인별로 '자체 지급 + 다른 법인 지급분 = 합계'
+function moveCard(){
+  // 법인 간 대신 지급분: 법인별로 'sERP 지급 + 다른 법인이 대신 준 소속 직원분 − 다른 법인 소속 직원에게 준 분 = 합계'
   const raw = D.payMonthly || [];
-  const tc = [...new Set(raw.filter(x => x.payer && x.payer !== x.corp).map(x => x.corp))]
-    .filter(c => !st.pcorp || c === st.pcorp || raw.some(x => x.corp === c && x.payer === st.pcorp));
-  if (!tc.length) return '';
+  const mv = raw.filter(x => x.payer && x.payer !== x.corp);
+  if (!mv.length) return '';
   const short = c => c.replace(/^디오니(?=.)/, '');
-  return tc.map(c => {
-    const rs = raw.filter(x => x.corp === c);
-    const payers = [...new Set(rs.filter(x => x.payer && x.payer !== c).map(x => x.payer))];
-    const ys = [...new Set(rs.map(x => x.y))].sort((a, b) => b - a);
-    const amt = (y, f) => sum(rs.filter(x => x.y === y && f(x)), x => x.amt);
-    const who = D.people.filter(p => p.corp === c && p.payR && p.payR.src);
-    return `<div class="card"><h2>${esc(short(c))} 급여 합산 내역 <small>다른 법인에서 대신 지급한 급여를 ${esc(short(c))}로 옮겨 합산</small></h2>
-      <div class="tablewrap" style="max-height:none"><table><thead><tr><th>연도</th><th class="num">${esc(short(c))} 자체 지급</th>${payers.map(p => `<th class="num">+ ${esc(short(p))} 지급분</th>`).join('')}<th class="num">${esc(short(c))} 합계</th></tr></thead><tbody>
-      ${ys.map(y => `<tr><td>${y}</td><td class="num">${won(amt(y, x => !x.payer || x.payer === c))}</td>${payers.map(p => `<td class="num">${won(amt(y, x => x.payer === p))}</td>`).join('')}<td class="num"><b>${won(amt(y, () => true))}</b></td></tr>`).join('')}
+  const corps = [...new Set(mv.flatMap(x => [x.corp, x.payer]))].filter(c => !st.pcorp || c === st.pcorp);
+  return corps.map(c => {
+    const own = raw.filter(x => x.corp === c && (!x.payer || x.payer === c));
+    const inc = mv.filter(x => x.corp === c), out = mv.filter(x => x.payer === c);
+    const payers = [...new Set(inc.map(x => x.payer))], targets = [...new Set(out.map(x => x.corp))];
+    const ys = [...new Set(inc.concat(out).map(x => x.y))].sort((a, b) => b - a);
+    const s = (l, y, f = () => true) => sum(l.filter(x => x.y === y && f(x)), x => x.amt);
+    const who = D.people.filter(p => p.payR && p.payR.src && (p.corp === c || p.payR.src.some(x => x.payer === c)));
+    return `<div class="card"><h2>${esc(short(c))} 급여 합산 내역 <small>다른 법인이 대신 지급한 급여는 소속 법인으로 옮겨 집계</small></h2>
+      <div class="tablewrap" style="max-height:none"><table><thead><tr><th>연도</th><th class="num">${esc(short(c))} sERP 지급</th>${payers.map(p => `<th class="num">+ ${esc(short(p))}가 지급한 ${esc(short(c))} 소속분</th>`).join('')}${targets.map(t => `<th class="num">− ${esc(short(t))} 소속 직원분</th>`).join('')}<th class="num">${esc(short(c))} 합계</th></tr></thead><tbody>
+      ${ys.map(y => { const a = s(own, y), b = payers.map(p => s(inc, y, x => x.payer === p)), d = targets.map(t => s(out, y, x => x.corp === t));
+        return `<tr><td>${y}</td><td class="num">${won(a)}</td>${b.map(v => `<td class="num">${won(v)}</td>`).join('')}${d.map(v => `<td class="num">${v ? '−' + won(v) : '-'}</td>`).join('')}<td class="num"><b>${won(a + sum(b, v => v) - sum(d, v => v))}</b></td></tr>`; }).join('')}
       </tbody></table></div>
-      ${who.length ? `<div class="note">대상: ${who.map(p => `${esc(p.name)}(${srcText(p.payR.src, 'y2026')}, 2026 누적)`).join(' · ')}</div>` : ''}
-      <div class="note">${payers.map(short).join('·')} 금액은 sERP 급여대장 합계에서 이 지급분을 뺀 금액으로 표시합니다. ${esc(short(c))} 자체 지급에는 다른 법인 직원에게 ${esc(short(c))}가 지급한 급여도 포함됩니다.</div></div>`;
+      ${who.length ? `<div class="note">대상: ${who.map(p => `${esc(p.name)}(${corpShort(p.corp)} 소속 · ${srcText(p.payR.src, 'y2026')}, 2026 누적)`).join(' · ')}</div>` : ''}
+      <div class="note">sERP 지급 = ${esc(short(c))} 급여대장 합계(퇴사자 포함). 위 연도·법인별 표와 월별 표는 이 합계 기준입니다.</div></div>`;
   }).join('');
 }
 function viewPay(){
