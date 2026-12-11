@@ -116,6 +116,8 @@ td.aw{min-width:300px}
 .list li .a{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
 .note{font-size:12px;color:var(--mute);margin-top:8px}
 body.vpay .filters{visibility:hidden}
+body.vleave .filters{display:none}
+.leave-tools{row-gap:10px}
 .pbar{display:inline-block;height:8px;background:var(--bar);border-radius:1px;vertical-align:middle}
 .ptools{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:13px;color:var(--sub)}
 .ptools label{display:flex;align-items:center;gap:6px}
@@ -156,6 +158,7 @@ body.vpay .filters{visibility:hidden}
     <button data-v="team">팀별</button>
     <button data-v="person">개인별</button>
     <button data-v="pay" id="navPay" hidden>연봉현황</button>
+    <button data-v="leave">연차휴가 현황</button>
     <span class="jump" id="jump"></span>
   </nav>
 </header>
@@ -670,6 +673,67 @@ function viewPay(){
     <div class="note">연환산 = ${LY}년 지급총액 ÷ 지급월수 × 12 (상여 포함). * 올해 입사 등으로 ${LM}개월 미만 지급된 사람 — 상여 지급 시점에 따라 실제 연봉과 차이가 날 수 있습니다. 전년 대비는 ${LY - 1}년 12개월·${LY}년 ${LM}개월 모두 받은 사람만 월평균으로 비교합니다. 임원(${EXEC.slice(0, 3).join('·')} 등)은 기본 제외.</div></div>`}`;
 }
 
+/* ---------- 연차휴가 현황 ---------- */
+const leaveDays = new Intl.NumberFormat('ko-KR', {maximumFractionDigits:4});
+const leaveMetrics = [['granted','부여 일수'],['used','사용 일수'],['remaining','잔여 일수']];
+// 기존 인증을 통과한 응답에만 연차 현황을 포함한다.
+const leaveData = D.leave;
+const leaveRecords = leaveData?.records;
+const leaveValid = Array.isArray(leaveRecords) && leaveRecords.every(row =>
+  typeof row?.year === 'string' && /^\d{4}$/.test(row.year) &&
+  typeof row.company === 'string' && typeof row.name === 'string' &&
+  typeof row.dept === 'string' && typeof row.active === 'boolean' &&
+  leaveMetrics.every(([key]) => Number.isFinite(row[key])));
+const leaveYears = leaveValid ? [...new Set(leaveRecords.map(row => row.year))].sort().reverse() : [];
+const leave = {year:leaveYears[0] || '', company:'', leaveQuery:'', activeOnly:true};
+
+function viewLeave(){
+  if (!leaveYears.length){
+    const message = leaveValid ? '조회할 연차 기록이 없습니다.' :
+      leaveData == null ? '연차 데이터가 아직 연결되지 않았습니다.' : '연차 데이터를 표시할 수 없습니다.';
+    return `<section class="card"><h2>연차휴가 현황</h2><p class="empty">${message}</p></section>`;
+  }
+  const {asOf} = leaveData;
+  const yearRows = leaveRecords.filter(row => row.year === leave.year);
+  const companies = [...new Set(yearRows.map(row => row.company))].sort((a, b) => a.localeCompare(b, 'ko'));
+  const query = leave.leaveQuery.toLowerCase();
+  const rows = yearRows.filter(row => (!leave.company || row.company === leave.company) &&
+    (!leave.activeOnly || row.active) && (row.name.toLowerCase().includes(query) || row.dept.toLowerCase().includes(query)));
+  const option = (value, selected) => `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(value)}</option>`;
+  const cards = leaveMetrics.map(([key, label]) => `<div class="kpi"><div class="l">${label}</div>
+    <div class="v">${rows.length ? leaveDays.format(sum(rows, row => row[key])) + '일' : '—'}</div></div>`).join('');
+  const body = rows.map(row => `<tr><td>${esc(row.company)}</td><td>${esc(row.dept)}</td>
+    <td>${esc(row.name)}</td><td>${row.active ? '재직' : '퇴직'}</td>
+    ${leaveMetrics.map(([key]) => `<td class="num">${leaveDays.format(row[key])}</td>`).join('')}</tr>`).join('');
+  return `<section class="card"><h2>연차휴가 현황${asOf ? `<small>원본 기준일 ${esc(asOf)}</small>` : ''}</h2>
+    <div class="ptools leave-tools">
+      <label>연도 <select id="leaveYear">${leaveYears.map(year => option(year, leave.year)).join('')}</select></label>
+      <label>법인 <select id="leaveCompany"><option value="">전체</option>${companies.map(company => option(company, leave.company)).join('')}</select></label>
+      <label><input id="leaveActive" type="checkbox"${leave.activeOnly ? ' checked' : ''}> 재직자만</label>
+      <label>이름·부서 검색 <input id="leaveQuery" type="search" value="${esc(leave.leaveQuery)}"></label>
+    </div>
+    <div class="kpis">${cards}<div class="kpi"><div class="l">조회 인원</div><div class="v">${rows.length}명</div></div></div>
+    ${rows.length ? `<div class="tablewrap"><table aria-label="직원별 연차휴가 현황"><thead><tr>
+      <th scope="col">법인</th><th scope="col">부서</th><th scope="col">성명</th><th scope="col">재직 상태</th>
+      ${leaveMetrics.map(([, label]) => `<th scope="col" class="num">${label}</th>`).join('')}
+    </tr></thead><tbody>${body}</tbody></table></div>` : '<p class="empty">조건에 맞는 직원이 없습니다.</p>'}
+    <p class="note">부여 일수는 원본의 ‘총 연차’입니다. 잔여 일수는 수당 등 원본에 반영된 차감을 포함한 값입니다.</p>
+  </section>`;
+}
+
+function bindLeaveControls(){
+  if (!leaveYears.length) return;
+  $('#leaveYear').onchange = e => keepScroll(() => { leave.year = e.target.value; leave.company = ''; });
+  $('#leaveCompany').onchange = e => keepScroll(() => leave.company = e.target.value);
+  $('#leaveActive').onchange = e => keepScroll(() => leave.activeOnly = e.target.checked);
+  $('#leaveQuery').oninput = e => {
+    leave.leaveQuery = e.target.value;
+    const y = window.scrollY;
+    render(e.target);
+    window.scrollTo(0, y);
+  };
+}
+
 /* ---------- 렌더 ---------- */
 /* 검색 중에는 입력창(keep)을 그대로 두고 나머지만 새로 그림 — 입력창을 새로 만들면 휴대폰 키보드가 입력 상태를 놓쳐 한글이 깨짐 */
 function swapKeep(live, fresh, keep){
@@ -688,10 +752,13 @@ function render(keep){
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === st.view));
   $('#jump').innerHTML = st.view === 'all' ? JUMPS.map(([id, t]) => `<a href="#${id}">${t}</a>`).join('') : '';
   document.body.classList.toggle('vpay', st.view === 'pay');
-  const html = st.view === 'all' ? viewAll() : st.view === 'team' ? viewTeam() : st.view === 'pay' ? viewPay() : viewPerson();
+  document.body.classList.toggle('vleave', st.view === 'leave');
+  const html = st.view === 'leave' ? viewLeave() : st.view === 'all' ? viewAll() :
+    st.view === 'team' ? viewTeam() : st.view === 'pay' ? viewPay() : viewPerson();
   let kept = false;
   if (keep && $('#app').contains(keep)){ const tmp = document.createElement('div'); tmp.innerHTML = html; kept = swapKeep($('#app'), tmp, keep); }
   if (!kept) $('#app').innerHTML = html;
+  if (st.view === 'leave') bindLeaveControls();
   const pc = $('#pCorp'); if (pc) pc.onchange = e => keepScroll(() => st.pcorp = e.target.value);
   const py = $('#pYear'); if (py) py.onchange = e => keepScroll(() => st.pyear = e.target.value);
   const pe = $('#pExec'); if (pe) pe.onchange = e => keepScroll(() => st.pexec = e.target.checked);
