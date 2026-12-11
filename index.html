@@ -118,11 +118,12 @@ td.aw{min-width:300px}
 body.vpay .filters{visibility:hidden}
 body.vleave .filters{display:none}
 .leave-tools{row-gap:10px}
+.leave-kpis{grid-template-columns:repeat(5,1fr)}
 .pbar{display:inline-block;height:8px;background:var(--bar);border-radius:1px;vertical-align:middle}
 .ptools{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:13px;color:var(--sub)}
 .ptools label{display:flex;align-items:center;gap:6px}
 @media (max-width:900px){
-  .kpis{grid-template-columns:repeat(2,1fr)} .grid2,.split{grid-template-columns:1fr}
+  .kpis,.leave-kpis{grid-template-columns:repeat(2,1fr)} .grid2,.split{grid-template-columns:1fr}
   header,main{padding-left:16px;padding-right:16px}
   header{position:static} nav .jump{display:none}
   .plist{max-height:135px}
@@ -404,7 +405,7 @@ function viewTeam(){
       ['개인포상', A.length + '건', `수상자 ${new Set(A.map(a => a.name)).size}명 · ${ylabel()}`],
       ['개인 포상금', man(sum(A, a => a.amount)), '2023년 실적분부터'],
       ['2026 팀포상', tsx ? man(tsx.budget) : '-', tsx ? `사용 ${man(tsx.used)} · 잔액 ${man(tsx.budget - tsx.used)} · ${pct(tsx.used, tsx.budget)}` : '팀포상(카드) 대상 아님'],
-    ]) + `<div class="card"><h2>${esc(T.team)} 구성원 · 개인포상 <small>${ylabel()}</small></h2>
+    ]) + teamLeaveCard(mem) + `<div class="card"><h2>${esc(T.team)} 구성원 · 개인포상 <small>${ylabel()}</small></h2>
       <div class="tablewrap" style="max-height:none"><table><thead><tr><th>성명</th><th>직위</th><th>직책</th><th>입사일</th><th class="num">근속</th><th>최근 발령</th><th>포상내역</th><th class="num">포상금</th></tr></thead><tbody>
       ${mem.map(p => { const l = p.awards.filter(yOk);
         return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="muted w">${esc(p.hist[p.hist.length - 1] || '')}</td>
@@ -484,6 +485,7 @@ function viewPerson(){
         <dl><dt>개인포상</dt><dd><b>${l.length}건</b> <span class="muted">${plabel(p)}</span></dd><dt>포상금</dt><dd>${won(sum(l, a => a.amount))}${sum(l, a => a.amount) ? '원' : ''}</dd>
             <dt>최근 포상</dt><dd>${byY[0] ? byY[0][0] + '년' : '-'}</dd><dt>2026 발령</dt><dd>${p.moves.length}건</dd></dl>${payDl(p)}
       </div></div>
+      ${personLeaveCard(p)}
       ${p.hasRank ? `<div class="card"><h2>2026년 월별 영업평가 순위 <small>숫자가 작을수록 상위</small></h2>
         <div class="tablewrap" style="max-height:none"><table class="heat"><thead><tr>${D.months.map(m => `<th>${m}</th>`).join('')}</tr></thead><tbody><tr>${p.ranks.map(r => `<td>${rk(r)}</td>`).join('')}</tr></tbody></table></div>${RK_LEGEND}</div>` : ''}
       <div class="grid2">
@@ -675,6 +677,7 @@ function viewPay(){
 
 /* ---------- 연차휴가 현황 ---------- */
 const leaveDays = new Intl.NumberFormat('ko-KR', {maximumFractionDigits:4});
+const leavePercent = new Intl.NumberFormat('ko-KR', {style:'percent', minimumFractionDigits:1, maximumFractionDigits:1});
 const leaveMetrics = [['granted','부여 일수'],['used','사용 일수'],['remaining','잔여 일수']];
 // 기존 인증을 통과한 응답에만 연차 현황을 포함한다.
 const leaveData = D.leave;
@@ -686,6 +689,56 @@ const leaveValid = Array.isArray(leaveRecords) && leaveRecords.every(row =>
   leaveMetrics.every(([key]) => Number.isFinite(row[key])));
 const leaveYears = leaveValid ? [...new Set(leaveRecords.map(row => row.year))].sort().reverse() : [];
 const leave = {year:leaveYears[0] || '', company:'', leaveQuery:'', activeOnly:true};
+const leaveCompanyKey = name => ({'엘앤비':'디오니엘앤비','디오니L&B':'디오니엘앤비','스토어카페':'디오니카페'}[name] || name);
+const leavePersonKey = (company, name) => JSON.stringify([leaveCompanyKey(company), name]);
+const leaveByPerson = group(leaveValid ? leaveRecords : [], row => leavePersonKey(row.company, row.name));
+const leaveCodeKey = value => String(value ?? '').trim().replace(/^0+(?=\d)/, '');
+
+function leaveRate(granted, used, paid){
+  return granted > 0 && Number.isFinite(paid) ? leavePercent.format((used + paid) / granted) : '—';
+}
+
+function leaveSummaryRate(rows){
+  return leaveRate(sum(rows, row => row.granted), sum(rows, row => row.used),
+    rows.every(row => Number.isFinite(row.paid)) ? sum(rows, row => row.paid) : null);
+}
+
+function leaveForPerson(person){
+  const candidates = leaveByPerson.get(leavePersonKey(person.corp, person.name)) || [];
+  const code = leaveCodeKey(person.code);
+  const matched = group(candidates.filter(row =>
+    (code && code === leaveCodeKey(row.code)) || (person.hire && person.hire === row.hire)), row => row.year);
+  return leaveYears.flatMap(year => matched.get(year)?.length === 1 ? matched.get(year) : []);
+}
+
+const leaveHeaders = () => leaveMetrics.map(([, label]) => `<th scope="col" class="num">${label}</th>`).join('') +
+  '<th scope="col" class="num">소진율</th>';
+const leaveCells = row => leaveMetrics.map(([key]) => `<td class="num">${leaveDays.format(row[key])}</td>`).join('') +
+  `<td class="num">${leaveRate(row.granted, row.used, row.paid)}</td>`;
+
+function teamLeaveCard(members){
+  if (!leaveYears.length) return '';
+  const year = leaveYears[0];
+  const rows = members.flatMap(person => leaveForPerson(person).filter(row => row.year === year && row.active));
+  const covered = `${members.length}명 중 ${rows.length}명 확인`;
+  const totals = leaveMetrics.map(([key, label]) => [label, leaveDays.format(sum(rows, row => row[key])) + '일', '']);
+  return `<div class="card"><h2>${year}년 팀 연차휴가 현황 <small>${covered}</small></h2>
+    ${rows.length ? kpis([...totals, ['소진율', leaveSummaryRate(rows), '']]) +
+    `<div class="tablewrap"><table aria-label="팀원별 연차휴가 현황"><thead><tr>
+      <th scope="col">성명</th>${leaveHeaders()}</tr></thead><tbody>
+      ${rows.map(row => `<tr class="click" data-person="${esc(row.name)}"><td>${esc(row.name)}</td>${leaveCells(row)}</tr>`).join('')}
+    </tbody></table></div>` : '<p class="empty">팀원과 일치하는 연차 기록이 없습니다.</p>'}</div>`;
+}
+
+function personLeaveCard(person){
+  if (!leaveYears.length) return '';
+  const rows = leaveForPerson(person);
+  return `<div class="card"><h2>개인 연차휴가 현황</h2>
+    ${rows.length ? `<div class="tablewrap"><table aria-label="개인 연도별 연차휴가 현황"><thead><tr>
+      <th scope="col">연도</th>${leaveHeaders()}</tr></thead><tbody>
+      ${rows.map(row => `<tr><td>${row.year}년</td>${leaveCells(row)}</tr>`).join('')}
+    </tbody></table></div>` : '<p class="empty">이 직원과 일치하는 연차 기록이 없습니다.</p>'}</div>`;
+}
 
 function viewLeave(){
   if (!leaveYears.length){
@@ -702,9 +755,9 @@ function viewLeave(){
   const option = (value, selected) => `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(value)}</option>`;
   const cards = leaveMetrics.map(([key, label]) => `<div class="kpi"><div class="l">${label}</div>
     <div class="v">${rows.length ? leaveDays.format(sum(rows, row => row[key])) + '일' : '—'}</div></div>`).join('');
+  const rate = leaveSummaryRate(rows);
   const body = rows.map(row => `<tr><td>${esc(row.company)}</td><td>${esc(row.dept)}</td>
-    <td>${esc(row.name)}</td><td>${row.active ? '재직' : '퇴직'}</td>
-    ${leaveMetrics.map(([key]) => `<td class="num">${leaveDays.format(row[key])}</td>`).join('')}</tr>`).join('');
+    <td>${esc(row.name)}</td><td>${row.active ? '재직' : '퇴직'}</td>${leaveCells(row)}</tr>`).join('');
   return `<section class="card"><h2>연차휴가 현황${asOf ? `<small>원본 기준일 ${esc(asOf)}</small>` : ''}</h2>
     <div class="ptools leave-tools">
       <label>연도 <select id="leaveYear">${leaveYears.map(year => option(year, leave.year)).join('')}</select></label>
@@ -712,12 +765,14 @@ function viewLeave(){
       <label><input id="leaveActive" type="checkbox"${leave.activeOnly ? ' checked' : ''}> 재직자만</label>
       <label>이름·부서 검색 <input id="leaveQuery" type="search" value="${esc(leave.leaveQuery)}"></label>
     </div>
-    <div class="kpis">${cards}<div class="kpi"><div class="l">조회 인원</div><div class="v">${rows.length}명</div></div></div>
+    <div class="kpis leave-kpis">${cards}
+      <div class="kpi"><div class="l">소진율</div><div class="v">${rate}</div></div>
+      <div class="kpi"><div class="l">조회 인원</div><div class="v">${rows.length}명</div></div></div>
     ${rows.length ? `<div class="tablewrap"><table aria-label="직원별 연차휴가 현황"><thead><tr>
       <th scope="col">법인</th><th scope="col">부서</th><th scope="col">성명</th><th scope="col">재직 상태</th>
-      ${leaveMetrics.map(([, label]) => `<th scope="col" class="num">${label}</th>`).join('')}
+      ${leaveHeaders()}
     </tr></thead><tbody>${body}</tbody></table></div>` : '<p class="empty">조건에 맞는 직원이 없습니다.</p>'}
-    <p class="note">부여 일수는 원본의 ‘총 연차’입니다. 잔여 일수는 수당 등 원본에 반영된 차감을 포함한 값입니다.</p>
+    <p class="note">소진율 = (사용 일수 + 수당 처리 일수) ÷ 부여 일수. 부여 일수는 원본의 ‘총 연차’이며, 부여 일수가 0이면 소진율은 —로 표시합니다.</p>
   </section>`;
 }
 
