@@ -119,6 +119,11 @@ body.vpay .filters{visibility:hidden}
 body.vleave .filters{display:none}
 .leave-tools{row-gap:10px}
 .leave-kpis{grid-template-columns:repeat(5,1fr)}
+.leave-team-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin:0}
+.leave-team-stats dt{font-size:12px;color:var(--sub)}
+.leave-team-stats dd{margin:2px 0 0;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.leave-details{background:var(--panel);border:1px solid var(--line);border-radius:4px;color:var(--accent);cursor:pointer;font:inherit;font-size:12px;padding:4px 8px}
+.leave-details:hover{background:var(--line2)}
 .pbar{display:inline-block;height:8px;background:var(--bar);border-radius:1px;vertical-align:middle}
 .ptools{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:13px;color:var(--sub)}
 .ptools label{display:flex;align-items:center;gap:6px}
@@ -405,7 +410,7 @@ function viewTeam(){
       ['개인포상', A.length + '건', `수상자 ${new Set(A.map(a => a.name)).size}명 · ${ylabel()}`],
       ['개인 포상금', man(sum(A, a => a.amount)), '2023년 실적분부터'],
       ['2026 팀포상', tsx ? man(tsx.budget) : '-', tsx ? `사용 ${man(tsx.used)} · 잔액 ${man(tsx.budget - tsx.used)} · ${pct(tsx.used, tsx.budget)}` : '팀포상(카드) 대상 아님'],
-    ]) + teamLeaveCard(mem) + `<div class="card"><h2>${esc(T.team)} 구성원 · 개인포상 <small>${ylabel()}</small></h2>
+    ]) + teamLeaveCard(T) + `<div class="card"><h2>${esc(T.team)} 구성원 · 개인포상 <small>${ylabel()}</small></h2>
       <div class="tablewrap" style="max-height:none"><table><thead><tr><th>성명</th><th>직위</th><th>직책</th><th>입사일</th><th class="num">근속</th><th>최근 발령</th><th>포상내역</th><th class="num">포상금</th></tr></thead><tbody>
       ${mem.map(p => { const l = p.awards.filter(yOk);
         return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="muted w">${esc(p.hist[p.hist.length - 1] || '')}</td>
@@ -688,10 +693,11 @@ const leaveValid = Array.isArray(leaveRecords) && leaveRecords.every(row =>
   typeof row.dept === 'string' && typeof row.active === 'boolean' &&
   leaveMetrics.every(([key]) => Number.isFinite(row[key])));
 const leaveYears = leaveValid ? [...new Set(leaveRecords.map(row => row.year))].sort().reverse() : [];
-const leave = {year:leaveYears[0] || '', company:'', leaveQuery:'', activeOnly:true};
+const leave = {year:leaveYears[0] || '', company:'', team:'', leaveQuery:'', activeOnly:true};
 const leaveCompanyKey = name => ({'엘앤비':'디오니엘앤비','디오니L&B':'디오니엘앤비','스토어카페':'디오니카페'}[name] || name);
 const leavePersonKey = (company, name) => JSON.stringify([leaveCompanyKey(company), name]);
 const leaveByPerson = group(leaveValid ? leaveRecords : [], row => leavePersonKey(row.company, row.name));
+const leaveTeams = group(D.people, tkey);
 const leaveCodeKey = value => String(value ?? '').trim().replace(/^0+(?=\d)/, '');
 
 function leaveRate(granted, used, paid){
@@ -716,18 +722,17 @@ const leaveHeaders = () => leaveMetrics.map(([, label]) => `<th scope="col" clas
 const leaveCells = row => leaveMetrics.map(([key]) => `<td class="num">${leaveDays.format(row[key])}</td>`).join('') +
   `<td class="num">${leaveRate(row.granted, row.used, row.paid)}</td>`;
 
-function teamLeaveCard(members){
+function teamLeaveCard(team){
   if (!leaveYears.length) return '';
   const year = leaveYears[0];
-  const rows = members.flatMap(person => leaveForPerson(person).filter(row => row.year === year && row.active));
-  const covered = `${members.length}명 중 ${rows.length}명 확인`;
-  const totals = leaveMetrics.map(([key, label]) => [label, leaveDays.format(sum(rows, row => row[key])) + '일', '']);
-  return `<div class="card"><h2>${year}년 팀 연차휴가 현황 <small>${covered}</small></h2>
-    ${rows.length ? kpis([...totals, ['소진율', leaveSummaryRate(rows), '']]) +
-    `<div class="tablewrap"><table aria-label="팀원별 연차휴가 현황"><thead><tr>
-      <th scope="col">성명</th>${leaveHeaders()}</tr></thead><tbody>
-      ${rows.map(row => `<tr class="click" data-person="${esc(row.name)}"><td>${esc(row.name)}</td>${leaveCells(row)}</tr>`).join('')}
-    </tbody></table></div>` : '<p class="empty">팀원과 일치하는 연차 기록이 없습니다.</p>'}</div>`;
+  const rows = team.mem.flatMap(person => leaveForPerson(person).filter(row => row.year === year && row.active));
+  const totals = leaveMetrics.map(([key, label]) =>
+    [label, rows.length ? leaveDays.format(sum(rows, row => row[key])) + '일' : '—']);
+  totals.push(['소진율', leaveSummaryRate(rows)]);
+  return `<div class="card"><h2>${year}년 팀 연차휴가 현황
+    <button class="leave-details" type="button" data-leave-team="${esc(team.k)}">상세 보기 →</button></h2>
+    <dl class="leave-team-stats">${totals.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
+    <p class="note">팀원 ${team.mem.length}명 중 연차 자료 ${rows.length}명</p></div>`;
 }
 
 function personLeaveCard(person){
@@ -749,19 +754,24 @@ function viewLeave(){
   const {asOf} = leaveData;
   const yearRows = leaveRecords.filter(row => row.year === leave.year);
   const companies = [...new Set(yearRows.map(row => row.company))].sort((a, b) => a.localeCompare(b, 'ko'));
+  const teams = [...leaveTeams.keys()].sort((a, b) => a.localeCompare(b, 'ko'));
+  const teamRows = leave.team ? new Set((leaveTeams.get(leave.team) || []).flatMap(leaveForPerson)) : null;
   const query = leave.leaveQuery.toLowerCase();
   const rows = yearRows.filter(row => (!leave.company || row.company === leave.company) &&
-    (!leave.activeOnly || row.active) && (row.name.toLowerCase().includes(query) || row.dept.toLowerCase().includes(query)));
-  const option = (value, selected) => `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(value)}</option>`;
+    (!teamRows || teamRows.has(row)) && (!leave.activeOnly || row.active) &&
+    (row.name.toLowerCase().includes(query) || row.dept.toLowerCase().includes(query)));
+  const option = (value, selected, label = value) => `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(label)}</option>`;
   const cards = leaveMetrics.map(([key, label]) => `<div class="kpi"><div class="l">${label}</div>
     <div class="v">${rows.length ? leaveDays.format(sum(rows, row => row[key])) + '일' : '—'}</div></div>`).join('');
   const rate = leaveSummaryRate(rows);
   const body = rows.map(row => `<tr><td>${esc(row.company)}</td><td>${esc(row.dept)}</td>
     <td>${esc(row.name)}</td><td>${row.active ? '재직' : '퇴직'}</td>${leaveCells(row)}</tr>`).join('');
-  return `<section class="card"><h2>연차휴가 현황${asOf ? `<small>원본 기준일 ${esc(asOf)}</small>` : ''}</h2>
+  return `<section class="card"><h2 id="leaveTitle" tabindex="-1">연차휴가 현황${asOf ? `<small>원본 기준일 ${esc(asOf)}</small>` : ''}</h2>
     <div class="ptools leave-tools">
       <label>연도 <select id="leaveYear">${leaveYears.map(year => option(year, leave.year)).join('')}</select></label>
       <label>법인 <select id="leaveCompany"><option value="">전체</option>${companies.map(company => option(company, leave.company)).join('')}</select></label>
+      <label>현재 소속 팀 <select id="leaveTeam"><option value="">전체 팀</option>${teams.map(team =>
+        option(team, leave.team, `${corpShort(team.split('|')[0])} · ${tname(team)}`)).join('')}</select></label>
       <label><input id="leaveActive" type="checkbox"${leave.activeOnly ? ' checked' : ''}> 재직자만</label>
       <label>이름·부서 검색 <input id="leaveQuery" type="search" value="${esc(leave.leaveQuery)}"></label>
     </div>
@@ -779,7 +789,8 @@ function viewLeave(){
 function bindLeaveControls(){
   if (!leaveYears.length) return;
   $('#leaveYear').onchange = e => keepScroll(() => { leave.year = e.target.value; leave.company = ''; });
-  $('#leaveCompany').onchange = e => keepScroll(() => leave.company = e.target.value);
+  $('#leaveCompany').onchange = e => keepScroll(() => { leave.company = e.target.value; leave.team = ''; });
+  $('#leaveTeam').onchange = e => keepScroll(() => { leave.team = e.target.value; leave.company = ''; });
   $('#leaveActive').onchange = e => keepScroll(() => leave.activeOnly = e.target.checked);
   $('#leaveQuery').oninput = e => {
     leave.leaveQuery = e.target.value;
@@ -829,7 +840,8 @@ function toDetail(){
 function keepScroll(fn){ const y = window.scrollY; fn(); render(); window.scrollTo(0, y); }
 document.addEventListener('click', e => {
   if (e.target.closest('#jump a')) return;
-  const nav = e.target.closest('nav button'); if (nav){ st.view = nav.dataset.v; render(); window.scrollTo(0, 0); saveHist(); return; }
+  const nav = e.target.closest('nav button'); if (nav){ st.view = nav.dataset.v; if (st.view === 'leave') leave.team = '';
+    render(); window.scrollTo(0, 0); saveHist(); return; }
   const s = e.target.closest('[data-sort]'); if (s){ const k = s.dataset.sort; keepScroll(() => st.sort = {k, d: st.sort.k === k ? -st.sort.d : (['tenure','aw','amt','pay'].includes(k) ? -1 : 1)}); return; }
   const as = e.target.closest('[data-asort]'); if (as){ const k = as.dataset.asort; keepScroll(() => st.asort = {k, d: st.asort.k === k ? -st.asort.d : (['year','amount'].includes(k) ? -1 : 1)}); return; }
   const ps = e.target.closest('[data-psort]'); if (ps){ const k = ps.dataset.psort; keepScroll(() => st.psort = {k, d: st.psort.k === k ? -st.psort.d : (['tenure','y25','y26','ann','raise'].includes(k) ? -1 : 1)}); return; }
@@ -838,6 +850,11 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-pfclear]')){ keepScroll(() => st.pf = null); return; }
   const pyb = e.target.closest('[data-pyear]'); if (pyb){ keepScroll(() => st.pyear = pyb.dataset.pyear); return; }
   const y = e.target.closest('[data-year]'); if (y){ keepScroll(() => { st.year = st.year == y.dataset.year ? '' : y.dataset.year; $('#fYear').value = st.year; }); return; }
+  const teamLeave = e.target.closest('[data-leave-team]');
+  if (teamLeave){
+    Object.assign(leave, {year:leaveYears[0], company:'', team:teamLeave.dataset.leaveTeam, leaveQuery:'', activeOnly:true});
+    st.view = 'leave'; render(); window.scrollTo(0, 0); $('#leaveTitle')?.focus(); saveHist(); return;
+  }
   const t = e.target.closest('[data-team]'); if (t){ st.team = t.dataset.team; render(); toDetail(); saveHist(); return; }
   const p = e.target.closest('[data-person]'); if (p && P[p.dataset.person]){ const inList = !!p.closest('.plist'); st.person = p.dataset.person; st.view = 'person'; if (!inList) st.pq = ''; render(); toDetail(); saveHist(); }
 });
@@ -846,7 +863,7 @@ $('#fYear').onchange = e => { keepScroll(() => st.year = e.target.value); };
 
 /* ---------- 뒤로가기/앞으로가기: 탭·팀·개인 선택을 브라우저 기록에 남김 ---------- */
 const GH = (typeof google !== 'undefined' && google.script && google.script.history) ? google.script.history : null;
-const histKey = () => ({view: st.view, team: st.team || '', person: st.person || ''});
+const histKey = () => ({view: st.view, team: st.team || '', person: st.person || '', leaveTeam: st.view === 'leave' ? leave.team : ''});
 let lastHist = JSON.stringify(histKey()), prevHist = histKey(), clickY = 0;
 document.addEventListener('click', () => { clickY = window.scrollY; }, true);  // 이동 직전 스크롤 위치
 function saveHist(){
@@ -859,6 +876,7 @@ function saveHist(){
 function restoreHist(s){
   if (!s || !s.view) return;
   st.view = s.view; st.team = s.team || null; st.person = s.person || null;
+  if (s.view === 'leave') leave.team = s.leaveTeam || '';
   prevHist = histKey(); lastHist = JSON.stringify(prevHist);
   render(); window.scrollTo(0, s.y || 0);
 }
