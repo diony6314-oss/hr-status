@@ -133,6 +133,9 @@ body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:non
 .absence-group-start td{border-top:1px solid #dce3e9}
 .absence-identity{vertical-align:middle;text-align:center}
 .absence-kind-col{width:1%;white-space:nowrap;padding-inline:8px;text-align:center}
+.absence-overview .kpis{grid-template-columns:repeat(auto-fit,minmax(145px,1fr));margin-bottom:14px}
+.absence-breakdown .hbar{grid-template-columns:minmax(84px,120px) 1fr 52px}
+.absence-breakdown .f{background:currentColor}
 .leave-tools{row-gap:10px}
 .leave-kpis{grid-template-columns:repeat(5,1fr)}
 .leave-kpis.with-allowance{grid-template-columns:repeat(6,1fr)}
@@ -981,6 +984,14 @@ function absenceEmployment({move,quit,employment}){
   return '확인 필요';
 }
 
+function absenceInProgress(record, base){
+  const {start,end,returned,release,quit} = record;
+  if (!base || !start || start > base || (!quit && absenceEmployment(record) !== '재직')) return false;
+  if ([returned,release,quit].some(date => date && date <= base)) return false;
+  if (end) return base <= end;
+  return Boolean(returned || release);
+}
+
 function viewAbsence(){
   const {corp,type,year,employment,query} = absenceFilter;
   const corpName = record => promotionCorp(record.move.corp);
@@ -1004,12 +1015,25 @@ function viewAbsence(){
     a.move.kind.localeCompare(b.move.kind,'ko'));
   const grouped = group(rows, ({move}) => promotionPersonKey(move.corp,move.name));
   const displayGroups = type ? rows.map(record => [record]) : [...grouped.values()];
+  const base = promotionFullDate(D.base)?.start;
+  const activePeople = [...grouped.values()].filter(records => records.some(record => absenceInProgress(record,base))).length;
+  const kindCounts = [...group(rows, ({move}) => move.kind)].map(([kind,records])=>[kind,records.length])
+    .sort((a,b)=>b[1] - a[1] || a[0].localeCompare(b[0],'ko'));
+  const maxCount = kindCounts[0]?.[1] || 1;
   const select = (id,title,values,selected) => `<label>${title} <select id="${id}"><option value="">전체</option>
     ${values.map(value=>`<option${value===selected?' selected':''}>${esc(value)}</option>`).join('')}</select></label>`;
-  return `<section class="card"><h2>휴직현황 <small>${grouped.size}명 · ${rows.length}건 · 성명 가나다순</small></h2>
+  return `<section class="card absence-overview"><h2>휴직현황${base ? ` <small>기준일 ${esc(base)}</small>` : ''}</h2>
     <div class="ptools">${select('absenceYear','휴직 연도',years,year)}${select('absenceCorp','법인',companies,corp)}${select('absenceType','구분',types,type)}
       ${select('absenceEmployment','재직 상태',['재직','퇴사','확인 필요'],employment)}
       <label>이름 검색 <input id="absenceQuery" type="search" value="${esc(query)}"></label></div>
+    ${kpis([['기준일 휴직·휴가 중',base ? activePeople + '명' : '—'],['조회 인원',grouped.size + '명'],['조회 내역',rows.length + '건']])}
+    <h3>휴직·휴가 종류별 건수</h3>
+    <div class="absence-breakdown">${kindCounts.map(([kind,count])=>`<div class="hbar">
+      <span class="k tag absence-kind ${absenceKindClass[kind] || 'other'}" title="${esc(kind)}">${esc(kind)}</span>
+      <div class="t" aria-hidden="true"><div class="f absence-kind ${absenceKindClass[kind] || 'other'}" style="width:${count / maxCount * 100}%"></div></div>
+      <span class="c">${count}건</span></div>`).join('') || '<div class="empty">조회된 내역이 없습니다.</div>'}</div>
+  </section>
+  <section class="card"><h2>휴직 내역 <small>성명 가나다순</small></h2>
     <div class="tablewrap"><table class="promotion-table" aria-label="휴직현황"><thead><tr>
       <th>성명</th><th>법인</th><th class="absence-kind-col">구분</th><th>휴직 시작일</th><th>휴직 종료일</th><th>복직일</th><th>재직 상태</th>
       <th>비고</th>
