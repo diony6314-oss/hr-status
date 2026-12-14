@@ -133,6 +133,7 @@ body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:non
 .absence-group-start td{border-top:1px solid #dce3e9}
 .absence-identity{vertical-align:middle;text-align:center}
 .absence-kind-col{width:1%;white-space:nowrap;padding-inline:8px;text-align:center}
+.absence-kind-col small{display:inline-block;max-width:7rem;white-space:normal}
 .absence-overview .kpis{grid-template-columns:repeat(auto-fit,minmax(145px,1fr));margin-bottom:14px}
 .absence-breakdown .hbar{grid-template-columns:minmax(84px,120px) 1fr 52px}
 .absence-breakdown .f{background:currentColor}
@@ -965,7 +966,8 @@ const absenceRecords = visibleMoves.filter(move => move.note?.startsWith('휴직
   return {move,start:fields.get('시작') || '',end:fields.get('종료') || '',release:fields.get('EDI 해지') || '',
     returned:fields.get('복직일') || '',quit:fields.get('퇴사일') || '',employment:fields.get('재직 상태') || '',
     quitReason:fields.get('퇴사 구분') || '',bodyPart:fields.get('부위') || '',
-    child:[fields.get('자녀 이름'),fields.get('자녀 생년월일'),fields.get('자녀 성별')].filter(Boolean).join(' · ')};
+    categoryDetail:fields.get('구분 표시') || '',
+    children:['자녀','자녀 2'].map(prefix=>['이름','생년월일','성별'].map(label=>fields.get(`${prefix} ${label}`)).filter(Boolean).join(' · ')).filter(Boolean)};
 });
 const absencePeople = group(absenceRecords, ({move}) => promotionPersonKey(move.corp, move.name));
 const absenceMoves = new Map(absenceRecords.map(record => [record.move,record]));
@@ -974,8 +976,8 @@ const absenceKindClass = {'육아휴직':'parental','출산휴가':'maternity','
 function moveAfterText(move){
   const record = absenceMoves.get(move);
   if (!record) return move.after;
-  return [[record.start,'시작'],[record.end,'종료'],[record.returned,'복직'],[record.quit,'퇴사']]
-    .filter(([date]) => date).map(([date,label]) => `${label} ${date}`).join(' · ');
+  return [...[[record.start,'시작'],[record.end,'종료'],[record.returned,'복직'],[record.quit,'퇴사']]
+    .filter(([date]) => date).map(([date,label]) => `${label} ${date}`),record.categoryDetail].filter(Boolean).join(' · ');
 }
 const moveDisplayNote = move => absenceMoves.has(move) ? '' : move.note;
 function absenceEmployment({move,quit,employment}){
@@ -1037,13 +1039,13 @@ function viewAbsence(){
     <div class="tablewrap"><table class="promotion-table" aria-label="휴직현황"><thead><tr>
       <th>성명</th><th>법인</th><th class="absence-kind-col">구분</th><th>휴직 시작일</th><th>휴직 종료일</th><th>복직일</th><th>재직 상태</th>
       <th>비고</th>
-    </tr></thead><tbody>${displayGroups.map(records=>records.map((record,index)=>{const {move,start,end,returned,quit,quitReason,bodyPart,child}=record;return `<tr${index === 0 ? ' class="absence-group-start"' : ''}>
+    </tr></thead><tbody>${displayGroups.map(records=>records.map((record,index)=>{const {move,start,end,returned,quit,quitReason,bodyPart,categoryDetail,children}=record;return `<tr${index === 0 ? ' class="absence-group-start"' : ''}>
       ${index === 0 ? `<td class="absence-identity" rowspan="${records.length}">${esc(move.name)}</td>
       <td class="absence-identity" rowspan="${records.length}">${esc(move.corp)}</td>` : ''}
-      <td class="absence-kind-col"><span class="tag absence-kind ${absenceKindClass[move.kind] || 'other'}">${esc(move.kind)}</span>${bodyPart ? `<br><small>${esc(bodyPart)}</small>` : ''}</td>
+      <td class="absence-kind-col"><span class="tag absence-kind ${absenceKindClass[move.kind] || 'other'}">${esc(move.kind)}</span>${[bodyPart,categoryDetail].filter(Boolean).map(detail=>`<br><small>${esc(detail)}</small>`).join('')}</td>
       <td class="tenure-cell">${esc(start || '—')}</td><td class="tenure-cell">${esc(end || '—')}</td><td class="tenure-cell">${esc(returned || '—')}</td>
       ${index === 0 ? `<td class="tenure-cell absence-identity" rowspan="${records.length}">${esc(quitReason || absenceEmployment(record))}${quit ? `<br><small>${esc(quit)}</small>` : ''}</td>` : ''}
-      <td class="w">${esc(child || '—')}</td></tr>`;}).join('')).join('') ||
+      <td class="w">${children.length ? children.map(esc).join('<br>') : '—'}</td></tr>`;}).join('')).join('') ||
       '<tr><td colspan="8" class="empty">조건에 맞는 휴직 기록이 없습니다.</td></tr>'}</tbody></table></div>
     <p class="note">같은 사람의 휴직은 시작일 최신순으로 표시합니다. 시작일이 확인되지 않은 기록은 마지막에 표시합니다.</p>
   </section>`;
