@@ -75,6 +75,9 @@ table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{padding:7px 8px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:top}
 th{background:#f3f5f7;color:var(--sub);font-weight:600;position:sticky;top:0;white-space:nowrap;user-select:none;z-index:1}
 th[data-sort],th[data-asort]{cursor:pointer}
+.pay-sort{display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:inherit;cursor:pointer}
+.pay-sort:hover{text-decoration:underline}
+.pay-sort span{color:var(--accent);font-size:10px}
 th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
 th.c,td.c{text-align:center}
 tr.click{cursor:pointer}
@@ -214,7 +217,7 @@ $('#src').textContent = `기준일 ${D.base} · ${D.hrSrc ? D.hrSrc + ' · ' : '
 const AYEARS = [...new Set(D.awards.map(a => a.year))].sort((a, b) => b - a);
 $('#fYear').innerHTML = '<option value="">전체</option>' + AYEARS.map(y => `<option>${y}</option>`).join('');
 
-const st = {view:'all', corp:'', year:'', team:null, person:null, q:'', pq:'', mq:'', aq:'', sort:{k:'team', d:1}, asort:{k:'year', d:-1}, pcorp:'', pyear:'', pexec:false, psort:{k:'ann', d:-1}, pteam:'', pf:null, gsort:{}};
+const st = {view:'all', corp:'', year:'', team:null, person:null, q:'', pq:'', mq:'', aq:'', sort:{k:'team', d:1}, asort:{k:'year', d:-1}, pcorp:'', pyear:'', pexec:false, pteam:'', pf:null, paySort:new Map()};
 const people = () => D.people.filter(p => !st.corp || p.corp === st.corp);
 const yOk = a => !st.year || a.year == st.year;
 const awOf = ps => ps.flatMap(p => p.awards.filter(yOk));
@@ -532,6 +535,28 @@ const isExec = p => EXEC.includes(p.pos) || p.team === '임원진';
 const eok = n => n ? (n / 1e8).toLocaleString('ko-KR', {minimumFractionDigits:1, maximumFractionDigits:1}) + '억' : '-';
 const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const sgn = v => v == null ? '-' : `<span class="${v > 0.05 ? 'up' : v < -0.05 ? 'dn' : 'muted'}">${v > 0 ? '+' : ''}${v.toFixed(1)}%</span>`;
+function payTableSort(id, defaultKey, defaultDirection){
+  const sort = st.paySort.get(id) || {key:defaultKey, direction:defaultDirection};
+  return {
+    head(key, label, cls = '', firstDirection = cls.includes('num') ? -1 : 1){
+      const active = sort.key === key;
+      const aria = active ? ` aria-sort="${sort.direction === 1 ? 'ascending' : 'descending'}"` : '';
+      return `<th scope="col" class="${cls}"${aria}><button type="button" class="pay-sort"
+        data-pay-table="${esc(id)}" data-pay-key="${esc(key)}"
+        data-pay-dir="${active ? -sort.direction : firstDirection}">${esc(label)}
+        <span aria-hidden="true">${active ? (sort.direction === 1 ? '▲' : '▼') : '↕'}</span></button></th>`;
+    },
+    rows(rows, value = (row, key) => row[key]){
+      return [...rows].sort((a, b) => {
+        const x = value(a, sort.key), y = value(b, sort.key);
+        const missing = v => v == null || (typeof v === 'number' && !Number.isFinite(v));
+        if (missing(x) || missing(y)) return Number(missing(x)) - Number(missing(y));
+        const comparison = typeof x === 'string' ? x.localeCompare(y, 'ko', {numeric:true}) : x - y;
+        return comparison * sort.direction;
+      });
+    }
+  };
+}
 function payRows(){
   // 재직자 1인당: 2026 연환산(월평균×12), 2025 연간, 동일인 전년 대비(월평균 기준, 2025 12개월 근무자)
   const curM = PAY ? parseInt(PAY.lastLabel) || 12 : 12;
@@ -552,16 +577,22 @@ const PDIM = {
 };
 function grpTable(title, rows, dim, order){
   const g = group(rows, PDIM[dim].fn);
-  const s = st.gsort[dim] || {k:'avg', d:-1};
-  const val = k => s.k === 'n' ? g.get(k).length : avg(g.get(k), x => x.ann);
-  const ordIdx = k => { const i = order ? order.indexOf(k) : -1; return i < 0 ? 999 : i; };
-  const keys = [...g.keys()].sort((a, b) => s.k === 'key' ? (ordIdx(a) - ordIdx(b) || a.localeCompare(b, 'ko')) * s.d : (val(a) - val(b)) * s.d || b.localeCompare(a, 'ko'));
-  const mx = Math.max(1, ...keys.map(k => avg(g.get(k), x => x.ann)));
-  const th = (k, label, cls = '') => `<th class="${cls}" data-gsort="${dim}|${k}" style="cursor:pointer">${label}${s.k === k ? (s.d > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+  const sorter = payTableSort('group-' + dim, 'avg', -1);
+  const stats = [...g].map(([key, members]) => {
+    const amounts = members.map(x => x.ann);
+    return {key, n:members.length, avg:avg(members, x => x.ann), mid:median(amounts),
+      min:Math.min(...amounts), max:Math.max(...amounts), raise:median(members.map(x => x.raise).filter(v => v != null))};
+  }).sort((a, b) => b.key.localeCompare(a.key, 'ko'));
+  const mx = Math.max(1, ...stats.map(r => r.avg));
+  const sorted = sorter.rows(stats, (r, key) => {
+    if (key !== 'key' || !order) return r[key];
+    const index = order.indexOf(r.key);
+    return (index < 0 ? '999' : String(index).padStart(3, '0')) + ' ' + r.key;
+  });
+  const th = sorter.head;
   const on = st.pf && st.pf.dim === dim;
-  return `<div class="card"><h2>${title} <small>행 클릭 시 해당 ${PDIM[dim].label}만 다시 집계</small></h2><div class="tablewrap" style="max-height:none"><table><thead><tr>${th('key','구분')}${th('n','인원','num')}${th('avg','평균','num')}<th></th><th class="num">중위</th><th class="num">최저~최고</th><th class="num">전년 대비</th></tr></thead><tbody>
-    ${keys.map(k => { const l = g.get(k), a = l.map(x => x.ann), rs = l.map(x => x.raise).filter(v => v != null), m = avg(l, x => x.ann);
-      return `<tr class="click${on && st.pf.v === k ? ' sel' : ''}" data-pf="${dim}|${esc(k)}"><td>${esc(k)}</td><td class="num">${l.length}</td><td class="num"><b>${man(m)}</b></td><td style="width:22%"><span class="pbar" style="width:${m / mx * 100}%"></span></td><td class="num">${man(median(a))}</td><td class="num muted">${man(Math.min(...a))}~${man(Math.max(...a))}</td><td class="num">${rs.length ? sgn(median(rs)) : '-'}</td></tr>`; }).join('')}
+  return `<div class="card"><h2>${title} <small>행 클릭 시 해당 ${PDIM[dim].label}만 다시 집계</small></h2><div class="tablewrap" style="max-height:none"><table><thead><tr>${th('key','구분')}${th('n','인원','num')}${th('avg','평균','num')}<th></th>${th('mid','중위','num')}${th('min','최저~최고','num muted')}${th('raise','전년 대비','num')}</tr></thead><tbody>
+    ${sorted.map(r => `<tr class="click${on && st.pf.v === r.key ? ' sel' : ''}" data-pf="${dim}|${esc(r.key)}"><td>${esc(r.key)}</td><td class="num">${r.n}</td><td class="num"><b>${man(r.avg)}</b></td><td style="width:22%"><span class="pbar" style="width:${r.avg / mx * 100}%"></span></td><td class="num">${man(r.mid)}</td><td class="num muted">${man(r.min)}~${man(r.max)}</td><td class="num">${sgn(r.raise)}</td></tr>`).join('')}
     </tbody></table></div></div>`;
 }
 function moveCard(){
@@ -578,10 +609,17 @@ function moveCard(){
     const ys = [...new Set(inc.concat(out).map(x => x.y))].sort((a, b) => b - a);
     const s = (l, y, f = () => true) => sum(l.filter(x => x.y === y && f(x)), x => x.amt);
     const who = D.people.filter(p => p.payR && p.payR.src && (p.corp === c || p.payR.src.some(x => x.payer === c)));
+    const sorter = payTableSort('transfer-' + c, 'y', -1), th = sorter.head;
+    const rows = ys.map(y => {
+      const ownPay = s(own, y), added = payers.map(p => s(inc, y, x => x.payer === p));
+      const removed = targets.map(t => s(out, y, x => x.corp === t));
+      return {y, ownPay, added, removed, total:ownPay + sum(added, v => v) - sum(removed, v => v)};
+    });
+    const sorted = sorter.rows(rows, (r, k) => k.startsWith('in-') ? r.added[+k.slice(3)] :
+      k.startsWith('out-') ? -r.removed[+k.slice(4)] : r[k]);
     return `<div class="card"><h2>${esc(short(c))} 급여 합산 내역 <small>다른 법인이 대신 지급한 급여는 소속 법인으로 옮겨 집계</small></h2>
-      <div class="tablewrap" style="max-height:none"><table><thead><tr><th>연도</th><th class="num">${esc(short(c))} sERP 지급</th>${payers.map(p => `<th class="num">+ ${esc(short(p))}가 지급한 ${esc(short(c))} 소속분</th>`).join('')}${targets.map(t => `<th class="num">− ${esc(short(t))} 소속 직원분</th>`).join('')}<th class="num">${esc(short(c))} 합계</th></tr></thead><tbody>
-      ${ys.map(y => { const a = s(own, y), b = payers.map(p => s(inc, y, x => x.payer === p)), d = targets.map(t => s(out, y, x => x.corp === t));
-        return `<tr><td>${y}</td><td class="num">${won(a)}</td>${b.map(v => `<td class="num">${won(v)}</td>`).join('')}${d.map(v => `<td class="num">${v ? '−' + won(v) : '-'}</td>`).join('')}<td class="num"><b>${won(a + sum(b, v => v) - sum(d, v => v))}</b></td></tr>`; }).join('')}
+      <div class="tablewrap" style="max-height:none"><table><thead><tr>${th('y','연도')}${th('ownPay',short(c) + ' sERP 지급','num')}${payers.map((p, i) => th('in-' + i, '+ ' + short(p) + '가 지급한 ' + short(c) + ' 소속분','num')).join('')}${targets.map((t, i) => th('out-' + i, '− ' + short(t) + ' 소속 직원분','num')).join('')}${th('total',short(c) + ' 합계','num')}</tr></thead><tbody>
+      ${sorted.map(r => `<tr><td>${r.y}</td><td class="num">${won(r.ownPay)}</td>${r.added.map(v => `<td class="num">${won(v)}</td>`).join('')}${r.removed.map(v => `<td class="num">${v ? '−' + won(v) : '-'}</td>`).join('')}<td class="num"><b>${won(r.total)}</b></td></tr>`).join('')}
       </tbody></table></div>
       ${who.length ? `<div class="note">대상: ${who.map(p => `${esc(p.name)}(${corpShort(p.corp)} 소속 · ${srcText(p.payR.src, 'y2026')}, 2026 누적)`).join(' · ')}</div>` : ''}
       <div class="note">sERP 지급 = ${esc(short(c))} 급여대장 합계(퇴사자 포함). 위 연도·법인별 표와 월별 표는 이 합계 기준입니다.</div></div>`;
@@ -604,6 +642,22 @@ function viewPay(){
     return {y, nm, by: shown.map(c => sumY(y, 12, c)), tot: sumY(y), avgN: nm ? sum(pm.filter(x => x.y === y), x => x.n) / nm : 0}; });
   const maxT = Math.max(1, ...yRows.map(r => r.tot));
   const months = [...new Set(pm.filter(x => x.y === +st.pyear).map(x => x.m))].sort((a, b) => a - b);
+  const yearSorter = payTableSort('year', 'y', -1), yth = yearSorter.head;
+  const yearRows = yRows.map((r, i) => {
+    const previous = yRows[i + 1];
+    const full = previous?.nm === 12 && r.nm === 12 && previous.tot;
+    const partial = !full && r.y === LY && ytdPrev;
+    return {...r, partial, change:full ? (r.tot / previous.tot - 1) * 100 :
+      partial ? (ytd / ytdPrev - 1) * 100 : null};
+  });
+  const yearList = yearSorter.rows(yearRows, (r, k) => k.startsWith('corp-') ? r.by[shown.indexOf(k.slice(5))] : r[k]);
+  const monthSorter = payTableSort('month', 'm', 1), mth = monthSorter.head;
+  const monthRows = months.map(m => {
+    const xs = pm.filter(x => x.y === +st.pyear && x.m === m);
+    return {m, by:new Map(xs.map(x => [x.corp, x])), total:sum(xs, x => x.amt), count:sum(xs, x => x.n)};
+  });
+  const monthList = monthSorter.rows(monthRows, (r, k) => k.startsWith('amt-') ? r.by.get(k.slice(4))?.amt :
+    k.startsWith('num-') ? r.by.get(k.slice(4))?.n : r[k]);
 
   // 재직자 분석 (인원현황이 있는 법인만)
   const hrCorps = [...new Set(D.people.map(p => p.corp))];
@@ -614,17 +668,17 @@ function viewPay(){
   if (st.pteam && !tg.has(st.pteam)) st.pteam = '';
   const R1 = R0.filter(x => !st.pteam || x.p.corp + '|' + x.p.team === st.pteam);
   if (st.pf && !R1.some(x => PDIM[st.pf.dim].fn(x) === st.pf.v)) st.pf = null;
-  let R = R1.filter(x => !st.pf || PDIM[st.pf.dim].fn(x) === st.pf.v);
+  const R = R1.filter(x => !st.pf || PDIM[st.pf.dim].fn(x) === st.pf.v);
   const noHr = st.pcorp && !hrCorps.includes(st.pcorp);
   const anns = R.map(x => x.ann), rs = R.map(x => x.raise).filter(v => v != null);
-  const k = st.psort.k, d = st.psort.d;
-  const pv = x => k === 'name' ? x.p.name : k === 'team' ? x.p.corp + x.p.team : k === 'pos' ? POS.indexOf(x.p.pos) : k === 'tenure' ? x.p.tenure : x[k];
-  const list = [...R].sort((a, b) => cmp(pv(a), pv(b), d) || b.ann - a.ann);
-  const pth = (key, label, cls = '') => `<th class="${cls}" data-psort="${key}">${label}${sortArrow(st.psort, key)}</th>`;
+  const personSorter = payTableSort('employee', 'ann', -1), pth = personSorter.head;
+  const list = personSorter.rows([...R].sort((a, b) => b.ann - a.ann), (x, k) =>
+    k === 'pos' ? POS.indexOf(x.p.pos) : k === 'y25' && !x.y25 ? null : x.p[k] ?? x[k]);
 
   return `
   <div class="ptools"><label>법인 <select id="pCorp"><option value="">전체 (${corps.map(short).join('·')})</option>${corps.map(c => `<option ${c === st.pcorp ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
-    <span class="muted">sERP 급여대장 지급항목 합계(세전·공제 전) 기준 · ${LY}년은 ${LM}월까지</span></div>
+    <span class="muted">sERP 급여대장 지급항목 합계(세전·공제 전) 기준 · ${LY}년은 ${LM}월까지</span>
+    <span class="muted">열 제목을 누르면 정렬 방향이 바뀝니다.</span></div>
 
   <div class="sec">급여 총액 <small>퇴사자 포함 · 회사 전체 지급액</small></div>
   ${kpis([
@@ -639,17 +693,15 @@ function viewPay(){
       <div class="vlabels">${[...yRows].reverse().map(r => `<span>${r.y}${r.nm < 12 ? '*' : ''}</span>`).join('')}</div>
       <div class="note">* 12개월이 안 되는 해(${LY}년은 ${LM}월까지)</div></div>
     <div class="card"><h2>연도·법인별 지급총액</h2>
-      <div class="tablewrap" style="max-height:none"><table><thead><tr><th>연도</th>${shown.map(c => `<th class="num">${esc(short(c))}</th>`).join('')}${shown.length > 1 ? '<th class="num">합계</th>' : ''}<th class="num">전년 대비</th><th class="num">월평균 인원</th></tr></thead><tbody>
-      ${yRows.map((r, i) => { const pr = yRows[i + 1], cmpOk = pr && r.nm === 12 && pr.nm === 12;
-        return `<tr><td>${r.y}${r.nm < 12 ? ` <span class="muted">(${r.nm}개월)</span>` : ''}</td>${r.by.map(v => `<td class="num">${eok(v)}</td>`).join('')}${shown.length > 1 ? `<td class="num"><b>${eok(r.tot)}</b></td>` : ''}<td class="num">${cmpOk ? sgn((r.tot / pr.tot - 1) * 100) : r.y === LY && ytdPrev ? `<span class="muted">동기 </span>${sgn((ytd / ytdPrev - 1) * 100)}` : '-'}</td><td class="num">${r.avgN.toFixed(1)}명</td></tr>`; }).join('')}
+      <div class="tablewrap" style="max-height:none"><table><thead><tr>${yth('y','연도')}${shown.map(c => yth('corp-' + c,short(c),'num')).join('')}${shown.length > 1 ? yth('tot','합계','num') : ''}${yth('change','전년 대비','num')}${yth('avgN','월평균 인원','num')}</tr></thead><tbody>
+      ${yearList.map(r => `<tr><td>${r.y}${r.nm < 12 ? ` <span class="muted">(${r.nm}개월)</span>` : ''}</td>${r.by.map(v => `<td class="num">${eok(v)}</td>`).join('')}${shown.length > 1 ? `<td class="num"><b>${eok(r.tot)}</b></td>` : ''}<td class="num">${r.partial ? '<span class="muted">동기 </span>' : ''}${sgn(r.change)}</td><td class="num">${r.avgN.toFixed(1)}명</td></tr>`).join('')}
       </tbody></table></div>
       <div class="note">법인별 시작 시점이 달라 앞쪽 연도는 일부 법인만 있습니다(스토어 2020.11~, 카페 2021.6~, 코리아 2023.5~).${PM.some(x => x.parts.length) ? ' 다른 법인이 대신 지급한 급여는 소속 법인으로 옮겨 집계합니다(아래 합산 내역).' : ''}</div></div>
   </div>
   ${moveCard()}
   <div class="card"><h2>${st.pyear}년 월별 지급액 <small><select id="pYear">${years.map(y => `<option ${y === +st.pyear ? 'selected' : ''}>${y}</option>`).join('')}</select></small></h2>
-    <div class="tablewrap" style="max-height:none"><table><thead><tr><th>월</th>${shown.map(c => `<th class="num">${esc(short(c))}</th><th class="num muted">인원</th>`).join('')}${shown.length > 1 ? '<th class="num">합계</th><th class="num">인원</th>' : ''}</tr></thead><tbody>
-    ${months.map(m => { const xs = pm.filter(x => x.y === +st.pyear && x.m === m);
-      return `<tr><td>${m}월</td>${shown.map(c => { const x = xs.find(v => v.corp === c); return `<td class="num">${x ? won(x.amt) : '-'}</td><td class="num muted">${x ? x.n : ''}</td>`; }).join('')}${shown.length > 1 ? `<td class="num"><b>${won(sum(xs, x => x.amt))}</b></td><td class="num">${sum(xs, x => x.n)}</td>` : ''}</tr>`; }).join('')}
+    <div class="tablewrap" style="max-height:none"><table><thead><tr>${mth('m','월')}${shown.map(c => mth('amt-' + c,short(c),'num') + mth('num-' + c,'인원','num muted')).join('')}${shown.length > 1 ? mth('total','합계','num') + mth('count','인원','num') : ''}</tr></thead><tbody>
+    ${monthList.map(r => `<tr><td>${r.m}월</td>${shown.map(c => { const x = r.by.get(c); return `<td class="num">${x ? won(x.amt) : '-'}</td><td class="num muted">${x ? x.n : ''}</td>`; }).join('')}${shown.length > 1 ? `<td class="num"><b>${won(r.total)}</b></td><td class="num">${r.count}</td>` : ''}</tr>`).join('')}
     </tbody><tfoot><tr><td>합계</td>${shown.map(c => `<td class="num">${won(sumY(+st.pyear, 12, c))}</td><td></td>`).join('')}${shown.length > 1 ? `<td class="num">${won(sumY(+st.pyear))}</td><td></td>` : ''}</tr></tfoot></table></div>
     <div class="note">1·7·9월 등은 상여가 포함돼 다른 달보다 큽니다. 인원은 그 달 급여를 받은 사람 수.</div></div>
 
@@ -674,7 +726,7 @@ function viewPay(){
     ${grpTable('부서별', R, 'team')}
   </div>
   <div class="card"><h2>개인별 연봉 <small>행 클릭 시 개인별 보기</small></h2>
-    <div class="tablewrap"><table><thead><tr>${pth('name','성명')}${st.pcorp ? '' : '<th>법인</th>'}${pth('team','부서')}${pth('pos','직위')}${pth('tenure','근속','num')}${pth('y25', (LY - 1) + ' 연간','num')}${pth('y26', LY + ' 누적','num')}${pth('ann','연환산','num')}${pth('raise','전년 대비','num')}</tr></thead><tbody>
+    <div class="tablewrap"><table><thead><tr>${pth('name','성명')}${st.pcorp ? '' : pth('corp','법인')}${pth('team','부서')}${pth('pos','직위')}${pth('tenure','근속','num')}${pth('y25', (LY - 1) + ' 연간','num')}${pth('y26', LY + ' 누적','num')}${pth('ann','연환산','num')}${pth('raise','전년 대비','num')}</tr></thead><tbody>
     ${list.map(x => `<tr class="click" data-person="${esc(x.p.name)}"><td>${esc(x.p.name)}</td>${st.pcorp ? '' : `<td>${corpShort(x.p.corp)}</td>`}<td>${esc(x.p.team)}</td><td>${esc(x.p.pos)}</td><td class="num">${esc(x.p.tenureText)}</td><td class="num">${won(x.y25)}</td><td class="num">${won(x.y26)} <span class="muted">${x.m26}개월</span></td><td class="num"><b>${man(x.ann)}</b>${x.part ? ' <span class="muted">*</span>' : ''}</td><td class="num">${sgn(x.raise)}</td></tr>`).join('') || '<tr><td colspan="9" class="empty">없음</td></tr>'}
     </tbody></table></div>
     <div class="note">연환산 = ${LY}년 지급총액 ÷ 지급월수 × 12 (상여 포함). * 올해 입사 등으로 ${LM}개월 미만 지급된 사람 — 상여 지급 시점에 따라 실제 연봉과 차이가 날 수 있습니다. 전년 대비는 ${LY - 1}년 12개월·${LY}년 ${LM}개월 모두 받은 사람만 월평균으로 비교합니다. 임원(${EXEC.slice(0, 3).join('·')} 등)은 기본 제외.</div></div>`}`;
@@ -844,8 +896,17 @@ document.addEventListener('click', e => {
     render(); window.scrollTo(0, 0); saveHist(); return; }
   const s = e.target.closest('[data-sort]'); if (s){ const k = s.dataset.sort; keepScroll(() => st.sort = {k, d: st.sort.k === k ? -st.sort.d : (['tenure','aw','amt','pay'].includes(k) ? -1 : 1)}); return; }
   const as = e.target.closest('[data-asort]'); if (as){ const k = as.dataset.asort; keepScroll(() => st.asort = {k, d: st.asort.k === k ? -st.asort.d : (['year','amount'].includes(k) ? -1 : 1)}); return; }
-  const ps = e.target.closest('[data-psort]'); if (ps){ const k = ps.dataset.psort; keepScroll(() => st.psort = {k, d: st.psort.k === k ? -st.psort.d : (['tenure','y25','y26','ann','raise'].includes(k) ? -1 : 1)}); return; }
-  const gs = e.target.closest('[data-gsort]'); if (gs){ const [dim, k] = gs.dataset.gsort.split('|'); const cur = st.gsort[dim] || {k:'avg', d:-1}; keepScroll(() => st.gsort[dim] = {k, d: cur.k === k ? -cur.d : (k === 'key' ? 1 : -1)}); return; }
+  const paySort = e.target.closest('[data-pay-table]');
+  if (paySort){
+    const {payTable, payKey, payDir} = paySort.dataset;
+    const wrap = paySort.closest('.tablewrap'), left = wrap.scrollLeft, top = wrap.scrollTop;
+    keepScroll(() => st.paySort.set(payTable, {key:payKey, direction:Number(payDir)}));
+    const next = [...document.querySelectorAll('[data-pay-table]')].find(button =>
+      button.dataset.payTable === payTable && button.dataset.payKey === payKey);
+    if (next){ const nextWrap = next.closest('.tablewrap'); nextWrap.scrollLeft = left; nextWrap.scrollTop = top;
+      next.focus({preventScroll:true}); }
+    return;
+  }
   const pf = e.target.closest('[data-pf]'); if (pf){ const s = pf.dataset.pf, i = s.indexOf('|'), dim = s.slice(0, i), v = s.slice(i + 1); keepScroll(() => st.pf = st.pf && st.pf.dim === dim && st.pf.v === v ? null : {dim, v}); return; }
   if (e.target.closest('[data-pfclear]')){ keepScroll(() => st.pf = null); return; }
   const pyb = e.target.closest('[data-pyear]'); if (pyb){ keepScroll(() => st.pyear = pyb.dataset.pyear); return; }
