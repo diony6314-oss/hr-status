@@ -121,6 +121,7 @@ body.vpay .filters{visibility:hidden}
 body.vleave .filters{display:none}
 .leave-tools{row-gap:10px}
 .leave-kpis{grid-template-columns:repeat(5,1fr)}
+.leave-kpis.with-allowance{grid-template-columns:repeat(6,1fr)}
 .leave-team-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin:0}
 .leave-team-stats dt{font-size:12px;color:var(--sub)}
 .leave-team-stats dd{margin:2px 0 0;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -130,7 +131,7 @@ body.vleave .filters{display:none}
 .ptools{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:13px;color:var(--sub)}
 .ptools label{display:flex;align-items:center;gap:6px}
 @media (max-width:900px){
-  .kpis,.leave-kpis{grid-template-columns:repeat(2,1fr)} .grid2,.split{grid-template-columns:1fr}
+  .kpis,.leave-kpis,.leave-kpis.with-allowance{grid-template-columns:repeat(2,1fr)} .grid2,.split{grid-template-columns:1fr}
   header,main{padding-left:16px;padding-right:16px}
   header{position:static} nav .jump{display:none}
   .plist{max-height:135px}
@@ -549,7 +550,9 @@ function payTableSort(id, defaultKey, defaultDirection){
         const x = value(a, sort.key), y = value(b, sort.key);
         const missing = v => v == null || (typeof v === 'number' && !Number.isFinite(v));
         if (missing(x) || missing(y)) return Number(missing(x)) - Number(missing(y));
-        const comparison = typeof x === 'string' ? x.localeCompare(y, 'ko', {numeric:true}) : x - y;
+        const xText = typeof x === 'string', yText = typeof y === 'string';
+        if (xText !== yText) return Number(xText) - Number(yText);
+        const comparison = xText ? x.localeCompare(y, 'ko', {numeric:true}) : x - y;
         return comparison * sort.direction;
       });
     }
@@ -780,19 +783,20 @@ const LEAVE_ALLOWANCE_EXCLUDED_ROLES = new Set(['팀장','매니저','본부장'
 
 function leaveAllowance(row, asOf){
   if (!row.active) return {label:'별도 정산'};
-  if (row.remaining < 0) return {label:'잔여 확인'};
+  const person = leaveAllowancePeople.get(row);
+  const role = (row.allowanceRole || person?.role || '').trim();
+  if (LEAVE_ALLOWANCE_EXCLUDED_ROLES.has(role)) return {label:'직책 제외'};
+  if (row.remaining < 0) return {label:'잔여 확인', pending:true};
   if (!row.remaining) return {label:'잔여 없음'};
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(row.hire) || !/^\d{4}-\d{2}-\d{2}$/.test(asOf)) return {label:'입사일 확인'};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(row.hire) || !/^\d{4}-\d{2}-\d{2}$/.test(asOf)) return {label:'입사일 확인', pending:true};
   const anniversary = new Date(row.hire + 'T00:00:00Z');
-  if (!Number.isFinite(anniversary.getTime())) return {label:'입사일 확인'};
+  if (!Number.isFinite(anniversary.getTime())) return {label:'입사일 확인', pending:true};
   anniversary.setUTCFullYear(anniversary.getUTCFullYear() + 1);
   if (anniversary.toISOString().slice(0, 10) > asOf) return {label:'1년 도래월 별도 정산'};
-  const person = leaveAllowancePeople.get(row);
-  if (!person?.role) return {label:'직책 확인'};
-  if (LEAVE_ALLOWANCE_EXCLUDED_ROLES.has(person.role.trim())) return {label:'직책 제외'};
-  if (/파트타이머|시간제|단시간/.test([person.team, person.pos, person.role].join(' '))) return {label:'근무시간 확인'};
+  if (!role) return {label:'직책 확인', pending:true};
+  if (/파트타이머|시간제|단시간/.test([person?.team, person?.pos, role].join(' '))) return {label:'근무시간 확인', pending:true};
   const days = Math.min(row.remaining, 5);
-  if (!(row.allowanceBasis > 0) || !/^\d{6}$/.test(row.allowanceMonth)) return {label:'급여 확인', days};
+  if (!(row.allowanceBasis > 0) || !/^\d{6}$/.test(row.allowanceMonth)) return {label:'급여 확인', days, pending:true};
   return {amount:Math.round(row.allowanceBasis / 209 * 8 * days), days};
 }
 
@@ -845,21 +849,31 @@ function viewLeave(){
   const rate = leaveSummaryRate(rows);
   const showAllowance = leave.year >= '2026' && leave.year === asOf?.slice(0, 4);
   const allowances = new Map(showAllowance ? rows.map(row => [row, leaveAllowance(row, asOf)]) : []);
+  const allowanceValues = [...allowances.values()];
+  const priced = allowanceValues.filter(a => a.amount != null);
+  const allowancePending = allowanceValues.filter(a => a.pending).length;
+  const allowanceTotal = priced.length || (rows.length && !allowancePending)
+    ? leaveDays.format(sum(priced, a => a.amount)) + '원' : '—';
   const allowanceMonths = [...new Set(rows.filter(row => allowances.get(row)?.amount != null)
     .map(row => row.allowanceMonth))].sort().map(month => `${month.slice(0, 4)}년 ${Number(month.slice(4))}월`);
+  const latestAllowanceMonth = showAllowance ? leaveRecords.reduce((latest, row) =>
+    row.year === leave.year && row.allowanceMonth > latest ? row.allowanceMonth : latest, '') : '';
   const sorter = payTableSort('annual-leave', null, 1);
   const sortedRows = sorter.rows(rows, (row, key) => {
     if (key === 'rate') return leaveRateValue(row.granted, row.used, row.paid);
-    if (key === 'allowance') return allowances.get(row)?.amount;
-    return key === 'active' ? Number(row.active) : row[key];
+    if (key === 'allowance') { const a = allowances.get(row); return a?.amount ?? a?.label; }
+    if (key === 'active') return row.active ? '재직' : '퇴직';
+    return row[key] || (typeof row[key] === 'number' ? 0 : null);
   });
   const th = sorter.head;
   const body = sortedRows.map(row => {
     const a = allowances.get(row);
+    const priorPay = a?.amount != null && row.allowanceMonth !== latestAllowanceMonth
+      ? ` · ${Number(row.allowanceMonth.slice(4))}월 급여 기준` : '';
     const pay = a ? `<td class="num">${a.amount == null ? esc(a.label) : leaveDays.format(a.amount) + '원'}
-      ${a.days == null ? '' : `<div class="muted">${leaveDays.format(a.days)}일분</div>`}</td>` : '';
+      ${a.days == null ? '' : `<div class="muted">${leaveDays.format(a.days)}일분${priorPay}</div>`}</td>` : '';
     return `<tr><td>${esc(row.company)}</td><td>${esc(row.dept)}</td>
-      <td>${esc(row.name)}</td><td>${row.active ? '재직' : '퇴직'}</td>${leaveCells(row)}${pay}</tr>`;
+      <td>${esc(row.name)}</td><td>${esc(row.hire || '—')}</td><td>${row.active ? '재직' : '퇴직'}</td>${leaveCells(row)}${pay}</tr>`;
   }).join('');
   return `<section class="card"><h2 id="leaveTitle" tabindex="-1">연차휴가 현황${asOf ? `<small>원본 기준일 ${esc(asOf)}</small>` : ''}</h2>
     <div class="ptools leave-tools">
@@ -870,11 +884,13 @@ function viewLeave(){
       <label><input id="leaveActive" type="checkbox"${leave.activeOnly ? ' checked' : ''}> 재직자만</label>
       <label>이름·부서 검색 <input id="leaveQuery" type="search" value="${esc(leave.leaveQuery)}"></label>
     </div>
-    <div class="kpis leave-kpis">${cards}
+    <div class="kpis leave-kpis${showAllowance ? ' with-allowance' : ''}">${cards}
       <div class="kpi"><div class="l">소진율</div><div class="v">${rate}</div></div>
+      ${showAllowance ? `<div class="kpi"><div class="l">연차수당 예상 합계</div><div class="v">${allowanceTotal}</div>
+        <div class="n">${priced.length}명 포함${allowancePending ? ` · ${allowancePending}명 확인 필요` : ''}</div></div>` : ''}
       <div class="kpi"><div class="l">조회 인원</div><div class="v">${rows.length}명</div></div></div>
     ${rows.length ? `<div class="tablewrap"><table aria-label="직원별 연차휴가 현황"><thead><tr>
-      ${th('company','법인')}${th('dept','부서')}${th('name','성명')}${th('active','재직 상태')}
+      ${th('company','법인')}${th('dept','부서')}${th('name','성명')}${th('hire','입사일')}${th('active','재직 상태')}
       ${leaveMetrics.map(([key, label]) => th(key, label, 'num')).join('')}${th('rate','소진율','num')}
       ${showAllowance ? th('allowance','지급할 연차수당','num') : ''}
     </tr></thead><tbody>${body}</tbody></table></div>` : '<p class="empty">조건에 맞는 직원이 없습니다.</p>'}
