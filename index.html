@@ -210,7 +210,7 @@ D.people.forEach(p => {
   const b = /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(p.birth);
   if (b){ const bd = new Date(+b[1], +b[2]-1, +b[3]); let a = BASE.getFullYear() - bd.getFullYear(); if (BASE < new Date(BASE.getFullYear(), bd.getMonth(), bd.getDate())) a--; p.age = a; }
   p.awards = D.awards.filter(a => a.name === p.name).sort((x, y) => y.year - x.year);
-  p.moves = D.moves.filter(m => m.name === p.name);
+  p.moves = D.moves.filter(m => m.name === p.name).sort((a,b) => b.date.localeCompare(a.date));
   p.hasRank = p.ranks.some(r => typeof r === 'number');
 });
 const P = {}; D.people.forEach(p => P[p.name] = p);
@@ -220,8 +220,10 @@ if (D.payMonthly && D.payMonthly.length) $('#navPay').hidden = false;
 $('#src').textContent = `기준일 ${D.base} · ${D.hrSrc ? D.hrSrc + ' · ' : ''}${D.teamSrc} · 재직자 기준 · 내부용`;
 const AYEARS = [...new Set(D.awards.map(a => a.year))].sort((a, b) => b - a);
 $('#fYear').innerHTML = '<option value="">전체</option>' + AYEARS.map(y => `<option>${y}</option>`).join('');
+const moveYear = m => /^\d{4}/.exec(m.date)?.[0] || '';
+const moveYears = [...new Set([String(BASE.getFullYear()), ...D.moves.map(moveYear).filter(Boolean)])].sort().reverse();
 
-const st = {view:'all', corp:'', year:'', team:null, person:null, q:'', pq:'', mq:'', aq:'', sort:{k:'team', d:1}, asort:{k:'year', d:-1}, pcorp:'', pyear:'', pexec:false, pteam:'', pf:null, paySort:new Map()};
+const st = {view:'all', corp:'', year:'', team:null, person:null, q:'', pq:'', mq:'', moveYear:String(BASE.getFullYear()), aq:'', sort:{k:'team', d:1}, asort:{k:'year', d:-1}, pcorp:'', pyear:'', pexec:false, pteam:'', pf:null, paySort:new Map()};
 const people = () => D.people.filter(p => !st.corp || p.corp === st.corp);
 const yOk = a => !st.year || a.year == st.year;
 const awOf = ps => ps.flatMap(p => p.awards.filter(yOk));
@@ -284,12 +286,15 @@ function evalTable(){
 /* ---------- 종합 ---------- */
 const JUMPS = [['s-hr','인력'],['s-aw','개인포상'],['s-team','팀포상'],['s-move','인사발령'],['s-list','직원명단'],['s-awlist','포상내역']];
 function viewAll(){
-  const ps = people(), ids = new Set(ps.map(p => p.name));
+  const ps = people();
   const A = awOf(ps), winners = new Set(A.map(a => a.name));
   const newHires = ps.filter(p => p.hire && p.hire.startsWith(String(BASE.getFullYear())));
   const byCorp = group(ps, p => p.corp);
-  const mvAll = D.moves.filter(m => ids.has(m.name));
-  const mv = mvAll.filter(m => !st.mq || (m.name + m.team + m.kind + m.before + m.after).includes(st.mq));
+  const corpMoves = D.moves.filter(m => !st.corp || promotionCorp(m.corp) === promotionCorp(st.corp));
+  const mvAll = corpMoves.filter(m => moveYear(m) === String(BASE.getFullYear()));
+  const mv = corpMoves.filter(m => (!st.moveYear || moveYear(m) === st.moveYear) &&
+    (!st.mq || `${m.name} ${m.corp} ${m.team} ${m.kind} ${m.before} ${m.after} ${m.note}`.includes(st.mq)))
+    .sort((a,b) => b.date.localeCompare(a.date));
   const TS = teamOk() ? teamStats() : [];
   const tb = sum(TS, t => t.budget), tu = sum(TS, t => t.used);
 
@@ -375,12 +380,14 @@ function viewAll(){
     ${D.teamWs25.filter(w => !st.corp || w.corp === st.corp).map(w => `<tr ${w.leader && P[w.leader] ? `class="click" data-person="${esc(w.leader)}"` : ''}><td>${corpShort(w.corp)}</td><td>${esc(w.team)}</td><td>${esc(w.leader) || '-'}</td><td class="num">${won(w.annual)}</td><td class="c">${w.annualRank ?? '-'}</td><td class="num">${won(w.half)}</td><td class="c">${w.halfRank ?? '-'}</td><td class="num">${won(w.new)}</td><td class="c">${w.newRank ?? '-'}</td><td class="num">${won(w.build)}</td><td class="num"><b>${won(w.total)}</b></td></tr>`).join('')}
     </tbody><tfoot><tr><td colspan="10">합계</td><td class="num">${won(sum(D.teamWs25.filter(w => !st.corp || w.corp === st.corp), w => w.total))}</td></tr></tfoot></table></div></div>
 
-  <div class="sec" id="s-move">2026년 인사발령 <small>${mv.length}건 · 재직자 기준</small></div>
-  <div class="card"><h2><span></span><input type="search" id="mq" placeholder="성명·부서·구분 검색" value="${esc(st.mq)}" style="width:220px"></h2>
+  <div class="sec" id="s-move">인사발령 이력 <small>${mv.length}건</small></div>
+  <div class="card"><div class="ptools"><label>발령 연도 <select id="moveYear">
+      <option value="">전체</option>${moveYears.map(y => `<option${st.moveYear === y ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
+      <input type="search" id="mq" aria-label="인사발령 검색" placeholder="성명·부서·구분 검색" value="${esc(st.mq)}" style="width:220px"></div>
     <div class="tablewrap" style="max-height:420px"><table><thead><tr><th>발령일자</th><th>회사</th><th>부서</th><th>성명</th><th>발령 전</th><th>발령 후</th><th>구분</th><th>비고</th></tr></thead><tbody>
-    ${mv.map(m => `<tr class="click" data-person="${esc(m.name)}"><td>${esc(m.date)}</td><td>${esc(m.corp)}</td><td>${esc(m.team)}</td><td>${esc(m.name)}</td><td class="w">${esc(m.before) || '-'}</td><td class="w">${esc(m.after) || '-'}</td><td><span class="tag">${esc(m.kind)}</span></td><td class="muted w">${esc(m.note)}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">없음</td></tr>'}
+    ${mv.map(m => `<tr${promotionPeople.get(promotionPersonKey(m.corp,m.name))?.length === 1 && promotionNames.get(m.name)?.length === 1 ? ` class="click" data-person="${esc(m.name)}"` : ''}><td>${esc(m.date)}</td><td>${esc(m.corp) || '—'}</td><td>${esc(m.team) || '—'}</td><td>${esc(m.name)}</td><td class="w">${esc(m.before) || '-'}</td><td class="w">${esc(m.after) || '-'}</td><td><span class="tag">${esc(m.kind)}</span></td><td class="muted w">${esc(m.note)}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">없음</td></tr>'}
     </tbody></table></div>
-    <div class="note">인사현황에 없는 인원(퇴사자, 스토어·카페·코리아 소속 등)의 발령은 제외</div></div>
+    <div class="note">발령일이 확인되지 않은 경우 자료의 연도만 표시합니다.</div></div>
 
   <div class="sec" id="s-list">직원 명단 <small>${rows.length}명 · 행 클릭 시 개인별 보기</small></div>
   <div class="card"><h2><span></span><input type="search" id="q" placeholder="성명·부서·직위·코드 검색" value="${esc(st.q)}" style="width:220px"></h2>
@@ -409,7 +416,7 @@ function viewTeam(){
     const mem = [...T.mem].sort((a, b) => POS.indexOf(a.pos) - POS.indexOf(b.pos) || (a.hire || '').localeCompare(b.hire || ''));
     const ranked = mem.filter(p => p.hasRank);
     const names = new Set(mem.map(p => p.name));
-    const mv = D.moves.filter(m => names.has(m.name));
+    const mv = D.moves.filter(m => names.has(m.name) && moveYear(m) === String(BASE.getFullYear()));
     const A = awOf(mem);
     const tsx = TS.find(t => TEAMMAP[t.team] === T.k);
     detail = kpis([
@@ -436,7 +443,7 @@ function viewTeam(){
         </tbody></table></div>${RK_LEGEND}</div>` : ''}
       <div class="grid2">
         <div class="card"><h2>직위 구성</h2>${hbars(counts(mem, p => p.pos, POS))}<h3>개인포상 유형</h3>${hbars(CATS.map(c => [c, A.filter(a => a.cat === c).length]).filter(e => e[1])) || '<div class="muted">없음</div>'}</div>
-        <div class="card"><h2>2026년 인사발령 <small>${mv.length}건</small></h2>
+        <div class="card"><h2>${BASE.getFullYear()}년 인사발령 <small>${mv.length}건</small></h2>
           ${mv.length ? `<ul class="list">${mv.map(m => `<li><span class="d">${esc(m.date)}</span><span><b>${esc(m.name)}</b> ${esc(m.before) || ''} → ${esc(m.after) || ''} <span class="tag">${esc(m.kind)}</span></span></li>`).join('')}</ul>` : '<div class="empty">없음</div>'}</div>
       </div>`;
   }
@@ -503,7 +510,7 @@ function viewPerson(){
       <div class="grid2">
         <div class="card"><h2>발령사항</h2>
           ${p.hist.length ? `<ul class="list">${p.hist.map(h => { const m = /^(\d{4}년(?:\s*\d{1,2}월)?)\s*(.*)$/.exec(h); return `<li><span class="d">${esc(m ? m[1] : '')}</span><span>${esc(m ? m[2] : h)}</span></li>`; }).join('')}</ul>` : '<div class="empty">기록 없음</div>'}
-          ${p.moves.length ? `<h3>2026년 인사발령 상세</h3><ul class="list">${p.moves.map(m => `<li><span class="d">${esc(m.date)}</span><span>${esc(m.before) || '-'} → ${esc(m.after) || '-'} <span class="tag">${esc(m.kind)}</span>${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}</span></li>`).join('')}</ul>` : ''}
+          ${p.moves.length ? `<h3>인사발령 상세</h3><ul class="list">${p.moves.map(m => `<li><span class="d">${esc(m.date)}</span><span>${esc(m.before) || '-'} → ${esc(m.after) || '-'} <span class="tag">${esc(m.kind)}</span>${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}</span></li>`).join('')}</ul>` : ''}
         </div>
         <div class="card"><h2>포상내역 <small>${l.length}건</small></h2>
           ${byY.length ? `<ul class="list">${byY.map(([y, g]) => `<li><span class="d">${y}년</span><span>${g.map(a => `${chip(a)}${a.amount ? `<span class="muted" style="font-size:12px;margin-right:8px">${won(a.amount)}원</span>` : ''}`).join('')}</span></li>`).join('')}</ul>` : '<div class="empty">포상 내역 없음</div>'}
@@ -925,7 +932,7 @@ const PROMOTION_STATUS = {eligible:'연한 충족',leave:'육아휴직',waiting:
 const promotionFilter = {status:'eligible', company:'', query:''};
 const promotionDate = String(D.base ?? '');
 const promotionYear = promotionDate.slice(0, 4);
-const promotionCorp = value => value.replace(/^디오니(?:L&B|엘앤비)$/, '엘앤비');
+const promotionCorp = value => value.replace(/^디오니\s*(?:L&B|엘앤비)$/, '엘앤비');
 const promotionPersonKey = (corp, name) => JSON.stringify([promotionCorp(corp), name]);
 const promotionPeople = group(D.people, p => promotionPersonKey(p.corp, p.name));
 const promotionNames = group(D.people, p => p.name);
@@ -989,7 +996,8 @@ function promotionGradeStart(person){
   const key = promotionPersonKey(person.corp, person.name);
   const confirmedMoves = promotionPeople.get(key)?.length === 1 ? (promotionMoves.get(key) || []) : [];
   const fromMoves = confirmedMoves.flatMap(move => {
-    const date = promotionFullDate(move.date);
+    const year = /^(\d{4})년$/.exec(move.date);
+    const date = year ? promotionBounds(year[1]) : promotionFullDate(move.date);
     const grade = /^(사원|대리|과장|차장|부장)(?:$|[\s·(])/.exec(move.after.trim())?.[1];
     return date && grade ? [{grade, date, source:'인사발령'}] : [];
   });
@@ -1102,6 +1110,7 @@ function render(keep){
   if (!kept) $('#app').innerHTML = html;
   if (st.view === 'leave') bindLeaveControls();
   if (st.view === 'promotion') bindPromotionControls();
+  const my = $('#moveYear'); if (my) my.onchange = e => keepScroll(() => st.moveYear = e.target.value);
   const pc = $('#pCorp'); if (pc) pc.onchange = e => keepScroll(() => st.pcorp = e.target.value);
   const py = $('#pYear'); if (py) py.onchange = e => keepScroll(() => st.pyear = e.target.value);
   const pe = $('#pExec'); if (pe) pe.onchange = e => keepScroll(() => st.pexec = e.target.checked);
