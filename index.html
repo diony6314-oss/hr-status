@@ -131,6 +131,7 @@ body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:non
 .absence-kind.other{background:#edf0f2;color:#4f5b64}
 .absence-group-start td{border-top:1px solid #dce3e9}
 .absence-identity{vertical-align:middle}
+.absence-kind-col{width:1%;white-space:nowrap;padding-inline:8px}
 .leave-tools{row-gap:10px}
 .leave-kpis{grid-template-columns:repeat(5,1fr)}
 .leave-kpis.with-allowance{grid-template-columns:repeat(6,1fr)}
@@ -210,6 +211,7 @@ const TEAMMAP = {'전주전북팀':'디오니|전주전북팀','광주전남팀'
 
 /* 급여(sERP): D.pay = {lastLabel, rows:{사번:{y2025,y2026,m2026,last}}} — 없으면 급여 표시 안 함 */
 const PAY = D.pay && D.pay.rows ? D.pay : null;
+const visibleMoves = D.moves.filter(move => !/^현황표시: 제외$/m.test(move.note || ''));
 D.people.forEach(p => {
   const pk = p.corp === '디오니' ? p.code : p.corp + '|' + p.code;  // 사번은 법인마다 따로 매겨지므로 법인+사번+성명 일치만
   const pr = PAY ? PAY.rows[pk] : null;
@@ -221,7 +223,7 @@ D.people.forEach(p => {
   const b = /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(p.birth);
   if (b){ const bd = new Date(+b[1], +b[2]-1, +b[3]); let a = BASE.getFullYear() - bd.getFullYear(); if (BASE < new Date(BASE.getFullYear(), bd.getMonth(), bd.getDate())) a--; p.age = a; }
   p.awards = D.awards.filter(a => a.name === p.name).sort((x, y) => y.year - x.year);
-  p.moves = D.moves.filter(m => m.name === p.name).sort((a,b) => b.date.localeCompare(a.date));
+  p.moves = visibleMoves.filter(m => m.name === p.name).sort((a,b) => b.date.localeCompare(a.date));
   p.hasRank = p.ranks.some(r => typeof r === 'number');
 });
 const P = {}; D.people.forEach(p => P[p.name] = p);
@@ -232,7 +234,7 @@ $('#src').textContent = `기준일 ${D.base} · ${D.hrSrc ? D.hrSrc + ' · ' : '
 const AYEARS = [...new Set(D.awards.map(a => a.year))].sort((a, b) => b - a);
 $('#fYear').innerHTML = '<option value="">전체</option>' + AYEARS.map(y => `<option>${y}</option>`).join('');
 const moveYear = m => /^\d{4}/.exec(m.date)?.[0] || '';
-const moveYears = [...new Set([String(BASE.getFullYear()), ...D.moves.map(moveYear).filter(Boolean)])].sort().reverse();
+const moveYears = [...new Set([String(BASE.getFullYear()), ...visibleMoves.map(moveYear).filter(Boolean)])].sort().reverse();
 
 const st = {view:'all', corp:'', year:'', team:null, person:null, q:'', pq:'', mq:'', moveYear:String(BASE.getFullYear()), aq:'', sort:{k:'team', d:1}, asort:{k:'year', d:-1}, pcorp:'', pyear:'', pexec:false, pteam:'', pf:null, paySort:new Map()};
 const people = () => D.people.filter(p => !st.corp || p.corp === st.corp);
@@ -301,7 +303,7 @@ function viewAll(){
   const A = awOf(ps), winners = new Set(A.map(a => a.name));
   const newHires = ps.filter(p => p.hire && p.hire.startsWith(String(BASE.getFullYear())));
   const byCorp = group(ps, p => p.corp);
-  const corpMoves = D.moves.filter(m => !st.corp || promotionCorp(m.corp) === promotionCorp(st.corp));
+  const corpMoves = visibleMoves.filter(m => !st.corp || promotionCorp(m.corp) === promotionCorp(st.corp));
   const mvAll = corpMoves.filter(m => moveYear(m) === String(BASE.getFullYear()));
   const mv = corpMoves.filter(m => (!st.moveYear || moveYear(m) === st.moveYear) &&
     (!st.mq || `${m.name} ${m.corp} ${m.team} ${m.kind} ${m.before} ${moveAfterText(m)} ${moveDisplayNote(m)}`.includes(st.mq)))
@@ -427,7 +429,7 @@ function viewTeam(){
     const mem = [...T.mem].sort((a, b) => POS.indexOf(a.pos) - POS.indexOf(b.pos) || (a.hire || '').localeCompare(b.hire || ''));
     const ranked = mem.filter(p => p.hasRank);
     const names = new Set(mem.map(p => p.name));
-    const mv = D.moves.filter(m => names.has(m.name) && moveYear(m) === String(BASE.getFullYear()));
+    const mv = visibleMoves.filter(m => names.has(m.name) && moveYear(m) === String(BASE.getFullYear()));
     const A = awOf(mem);
     const tsx = TS.find(t => TEAMMAP[t.team] === T.k);
     detail = kpis([
@@ -947,17 +949,18 @@ const promotionCorp = value => value.replace(/^(?:송민체인|디오니\s*(?:L&
 const promotionPersonKey = (corp, name) => JSON.stringify([promotionCorp(corp), name]);
 const promotionPeople = group(D.people, p => promotionPersonKey(p.corp, p.name));
 const promotionNames = group(D.people, p => p.name);
-const promotionMoves = group(D.moves.filter(move => /승진|진급/.test(move.kind)),
+const promotionMoves = group(visibleMoves.filter(move => /승진|진급/.test(move.kind)),
   move => promotionPersonKey(move.corp, move.name));
-const promotionRoleMoves = group(D.moves.filter(move => /직책|보직|겸직|겸임/.test(move.kind)),
+const promotionRoleMoves = group(visibleMoves.filter(move => /직책|보직|겸직|겸임/.test(move.kind)),
   move => promotionPersonKey(move.corp, move.name));
-const absenceRecords = D.moves.filter(move => move.note?.startsWith('휴직현황 기록\n')).map(move => {
+const absenceRecords = visibleMoves.filter(move => move.note?.startsWith('휴직현황 기록\n')).map(move => {
   const fields = new Map(move.note.split('\n').slice(1).map(line => {
     const colon = line.indexOf(': ');
     return [line.slice(0, colon), line.slice(colon + 2)];
   }));
   return {move,start:fields.get('시작') || '',end:fields.get('종료') || '',release:fields.get('EDI 해지') || '',
     returned:fields.get('복직일') || '',quit:fields.get('퇴사일') || '',employment:fields.get('재직 상태') || '',
+    quitReason:fields.get('퇴사 구분') || '',
     child:[fields.get('자녀 이름'),fields.get('자녀 생년월일'),fields.get('자녀 성별')].filter(Boolean).join(' · ')};
 });
 const absencePeople = group(absenceRecords, ({move}) => promotionPersonKey(move.corp, move.name));
@@ -1007,14 +1010,14 @@ function viewAbsence(){
       ${select('absenceEmployment','재직 상태',['재직','퇴사','확인 필요'],employment)}
       <label>이름 검색 <input id="absenceQuery" type="search" value="${esc(query)}"></label></div>
     <div class="tablewrap"><table class="promotion-table" aria-label="휴직현황"><thead><tr>
-      <th>성명</th><th>법인</th><th>구분</th><th>휴직 시작일</th><th>휴직 종료일</th><th>복직일</th><th>재직 상태</th>
+      <th>성명</th><th>법인</th><th class="absence-kind-col">구분</th><th>휴직 시작일</th><th>휴직 종료일</th><th>복직일</th><th>재직 상태</th>
       <th>비고</th>
-    </tr></thead><tbody>${displayGroups.map(records=>records.map((record,index)=>{const {move,start,end,returned,quit,child}=record;return `<tr${index === 0 ? ' class="absence-group-start"' : ''}>
+    </tr></thead><tbody>${displayGroups.map(records=>records.map((record,index)=>{const {move,start,end,returned,quit,quitReason,child}=record;return `<tr${index === 0 ? ' class="absence-group-start"' : ''}>
       ${index === 0 ? `<td class="absence-identity" rowspan="${records.length}">${esc(move.name)}</td>
       <td class="absence-identity" rowspan="${records.length}">${esc(move.corp)}</td>` : ''}
-      <td><span class="tag absence-kind ${absenceKindClass[move.kind] || 'other'}">${esc(move.kind)}</span></td>
+      <td class="absence-kind-col"><span class="tag absence-kind ${absenceKindClass[move.kind] || 'other'}">${esc(move.kind)}</span></td>
       <td class="tenure-cell">${esc(start || '—')}</td><td class="tenure-cell">${esc(end || '—')}</td><td class="tenure-cell">${esc(returned || '—')}</td>
-      ${index === 0 ? `<td class="tenure-cell absence-identity" rowspan="${records.length}">${esc(absenceEmployment(record))}${quit ? `<br><small>${esc(quit)}</small>` : ''}</td>` : ''}
+      ${index === 0 ? `<td class="tenure-cell absence-identity" rowspan="${records.length}">${esc(quitReason || absenceEmployment(record))}${quit ? `<br><small>${esc(quit)}</small>` : ''}</td>` : ''}
       <td class="w">${esc(child || '—')}</td></tr>`;}).join('')).join('') ||
       '<tr><td colspan="8" class="empty">조건에 맞는 휴직 기록이 없습니다.</td></tr>'}</tbody></table></div>
     <p class="note">같은 사람의 휴직은 시작일 최신순으로 표시합니다. 시작일이 확인되지 않은 기록은 마지막에 표시합니다.</p>
