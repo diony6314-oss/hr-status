@@ -946,15 +946,28 @@ function promotionFullDate(value){
   return parts ? promotionBounds(parts[1], parts[2], parts[3]) : null;
 }
 
-function promotionOnParentalLeave(person){
-  return person.hist.some(line => {
+function promotionLeavePeriods(person){
+  return person.hist.flatMap(line => {
     const period = /육아\s*휴직\s*\(\s*([^~〜～]+)\s*[~〜～]\s*([^)]*)\)/.exec(line);
-    if (!period) return false;
+    if (!period) return [];
     const start = promotionFullDate(period[1].trim());
     const endText = period[2].trim();
-    const end = promotionFullDate(endText);
-    return start && start.start <= promotionDate && (!endText || (end && promotionDate <= end.end));
+    const end = endText ? promotionFullDate(endText)?.end : '9999-12-31';
+    return start && end && start.start <= end ? [{start:start.start,end}] : [];
   });
+}
+
+function promotionLeaveDays(periods){
+  const yearStart = promotionYear + '-01-01';
+  let lastDay = Date.parse(yearStart) - 86400000, days = 0;
+  for (const {start,end} of periods.sort((a,b) => a.start.localeCompare(b.start))){
+    const first = Math.max(Date.parse(start), lastDay + 86400000);
+    const last = Math.min(Date.parse(end), Date.parse(promotionDate));
+    if (first > last) continue;
+    days += (last - first) / 86400000 + 1;
+    lastDay = last;
+  }
+  return days;
 }
 
 function promotionHistoryEntry(line){
@@ -1014,7 +1027,9 @@ function promotionTenure(person){
 
 function promotionAssessment(person){
   const row = promotionTenure(person);
-  return promotionOnParentalLeave(person) ? {...row,status:'leave'} : row;
+  const periods = promotionLeavePeriods(person);
+  const onLeave = periods.some(({start,end}) => start <= promotionDate && promotionDate <= end);
+  return {...row,onLeave,leaveDays:promotionLeaveDays(periods)};
 }
 
 function promotionKpi(person){
@@ -1032,10 +1047,10 @@ function viewPromotion(){
     (!query || `${p.name} ${p.team}`.includes(query))).map(promotionAssessment);
   const stats = group(candidates, row => row.status);
   const option = (value, label, selected) => `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(label)}</option>`;
-  const result = candidates.filter(row => !status || row.status === status)
-    .sort((a, b) => (a.latest || '9999').localeCompare(b.latest || '9999') || a.person.name.localeCompare(b.person.name,'ko'));
+  const result = candidates.filter(row => status === 'leave' ? row.onLeave : !status || row.status === status)
+    .sort((a, b) => Number(a.onLeave) - Number(b.onLeave) || (a.latest || '9999').localeCompare(b.latest || '9999') || a.person.name.localeCompare(b.person.name,'ko'));
   return `<section class="card"><h2>${esc(promotionYear)}년 인사발령 대상자 <small>직급 승진 기본자격 · 기준일 ${esc(promotionDate)}</small></h2>
-    ${kpis(Object.entries(PROMOTION_STATUS).map(([key,label]) => [label, (stats.get(key)?.length || 0) + '명', '']))}
+    ${kpis(Object.entries(PROMOTION_STATUS).map(([key,label]) => [label, (key === 'leave' ? candidates.filter(row => row.onLeave).length : stats.get(key)?.length || 0) + '명', '']))}
     <div class="ptools">
       <label>상태 <select id="promotionStatus">${option('', '전체', status)}${Object.entries(PROMOTION_STATUS).map(([key,label]) => option(key,label,status)).join('')}</select></label>
       <label>법인 <select id="promotionCompany">${option('', '전체', company)}${companies.map(c => option(c,c,company)).join('')}</select></label>
@@ -1043,19 +1058,21 @@ function viewPromotion(){
     </div>
     <div class="tablewrap"><table aria-label="직급 승진 기본자격 현황"><thead><tr>
       <th>성명</th><th>법인 · 부서</th><th>현재 → 다음 직급</th><th>현 직급 시작</th>
-      <th class="num">현 직급 연수</th><th class="num">소요 연한</th><th>연한 충족 시점</th><th>심사 상태</th><th class="num">KPI 순위</th>
+      <th class="num">현 직급 연수</th><th class="num">소요 연한</th><th>연한 충족 시점</th><th>연한 판정</th><th>올해 육아휴직 기록</th><th class="num">KPI 순위</th>
     </tr></thead><tbody>${result.map(row => {
       const p = row.person;
-      const when = row.status === 'leave' || !row.latest ? '—' : row.earliest === row.latest ? row.latest : `${row.earliest} ~ ${row.latest}`;
+      const when = !row.latest ? '—' : row.earliest === row.latest ? row.latest : `${row.earliest} ~ ${row.latest}`;
       const profile = P[p.name] === p && promotionNames.get(p.name)?.length === 1;
       return `<tr${profile ? ` class="click" data-person="${esc(p.name)}"` : ''}><td>${esc(p.name)}</td>
         <td>${esc(p.corp)} · ${esc(p.team)}</td><td>${esc(p.pos || '—')}${row.next ? ' → ' + esc(row.next) : ''}</td>
         <td>${row.start ? `${esc(row.start.date.label)} <small class="muted">${row.start.source}</small>` : '—'}</td>
         <td class="num">${row.completed || '—'}</td><td class="num">${row.years ? row.years + '년' : '—'}</td><td>${esc(when)}</td>
-        <td class="promotion-state ${row.status}">${row.status === 'leave' ? '육아휴직 · 근무·평가 확인' : PROMOTION_STATUS[row.status]}</td><td class="num">${promotionKpi(p)}</td></tr>`;
-    }).join('') || '<tr><td colspan="9" class="empty">조건에 맞는 직원이 없습니다.</td></tr>'}</tbody></table></div>
+        <td class="promotion-state ${row.status}">${PROMOTION_STATUS[row.status]}</td>
+        <td>${row.leaveDays ? row.leaveDays + '일' : '—'}${row.onLeave ? '<br><small class="muted">휴직 중</small>' : ''}</td>
+        <td class="num">${promotionKpi(p)}</td></tr>`;
+    }).join('') || '<tr><td colspan="10" class="empty">조건에 맞는 직원이 없습니다.</td></tr>'}</tbody></table></div>
     <p class="note">사원 → 대리 2년 · 대리 → 과장 5년 · 과장 → 차장 5년 · 차장 → 부장 3년. 사원은 입사일부터, 대리 이상은 현 직급 발령일부터 봅니다. 연도나 월만 기록된 경우 충족 가능한 날짜 범위를 표시합니다.</p>
-    <p class="note">기준일에 육아휴직 중인 직원은 ‘육아휴직’에서 확인할 수 있습니다. 해당 직원의 근무·평가 자료는 심사 전에 별도로 확인합니다.</p>
+    <p class="note">육아휴직 기록은 올해 1월 1일부터 기준일까지 인사이력에 확인된 기간을 달력 일수로 표시합니다. 기준일에 휴직 중인 직원은 ‘육아휴직’ 필터로 볼 수 있습니다. 연한 판정에는 육아휴직 기간을 포함합니다.</p>
     <p class="note">연수는 기본 자격으로만 표시합니다. 실제 심사는 KPI 순위·팀장평가·승진추천서를 종합합니다. 팀장평가와 승진추천서는 현재 연결된 자료가 없습니다. 직책 발령과 조기승진은 별도 심사합니다.</p>
   </section>`;
 }
