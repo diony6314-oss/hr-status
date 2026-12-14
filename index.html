@@ -750,8 +750,13 @@ const leaveByPerson = group(leaveValid ? leaveRecords : [], row => leavePersonKe
 const leaveTeams = group(D.people, tkey);
 const leaveCodeKey = value => String(value ?? '').trim().replace(/^0+(?=\d)/, '');
 
+function leaveRateValue(granted, used, paid){
+  return granted > 0 && Number.isFinite(paid) ? (used + paid) / granted : null;
+}
+
 function leaveRate(granted, used, paid){
-  return granted > 0 && Number.isFinite(paid) ? leavePercent.format((used + paid) / granted) : '—';
+  const value = leaveRateValue(granted, used, paid);
+  return value === null ? '—' : leavePercent.format(value);
 }
 
 function leaveSummaryRate(rows){
@@ -814,7 +819,11 @@ function viewLeave(){
   const cards = leaveMetrics.map(([key, label]) => `<div class="kpi"><div class="l">${label}</div>
     <div class="v">${rows.length ? leaveDays.format(sum(rows, row => row[key])) + '일' : '—'}</div></div>`).join('');
   const rate = leaveSummaryRate(rows);
-  const body = rows.map(row => `<tr><td>${esc(row.company)}</td><td>${esc(row.dept)}</td>
+  const sorter = payTableSort('annual-leave', null, 1);
+  const sortedRows = sorter.rows(rows, (row, key) => key === 'rate' ?
+    leaveRateValue(row.granted, row.used, row.paid) : key === 'active' ? Number(row.active) : row[key]);
+  const th = sorter.head;
+  const body = sortedRows.map(row => `<tr><td>${esc(row.company)}</td><td>${esc(row.dept)}</td>
     <td>${esc(row.name)}</td><td>${row.active ? '재직' : '퇴직'}</td>${leaveCells(row)}</tr>`).join('');
   return `<section class="card"><h2 id="leaveTitle" tabindex="-1">연차휴가 현황${asOf ? `<small>원본 기준일 ${esc(asOf)}</small>` : ''}</h2>
     <div class="ptools leave-tools">
@@ -829,8 +838,8 @@ function viewLeave(){
       <div class="kpi"><div class="l">소진율</div><div class="v">${rate}</div></div>
       <div class="kpi"><div class="l">조회 인원</div><div class="v">${rows.length}명</div></div></div>
     ${rows.length ? `<div class="tablewrap"><table aria-label="직원별 연차휴가 현황"><thead><tr>
-      <th scope="col">법인</th><th scope="col">부서</th><th scope="col">성명</th><th scope="col">재직 상태</th>
-      ${leaveHeaders()}
+      ${th('company','법인')}${th('dept','부서')}${th('name','성명')}${th('active','재직 상태')}
+      ${leaveMetrics.map(([key, label]) => th(key, label, 'num')).join('')}${th('rate','소진율','num')}
     </tr></thead><tbody>${body}</tbody></table></div>` : '<p class="empty">조건에 맞는 직원이 없습니다.</p>'}
     <p class="note">소진율 = (사용 일수 + 수당 처리 일수) ÷ 부여 일수. 부여 일수는 원본의 ‘총 연차’이며, 부여 일수가 0이면 소진율은 —로 표시합니다.</p>
   </section>`;
