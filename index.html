@@ -122,6 +122,7 @@ body.vleave .filters,body.vpromotion .filters{display:none}
 .promotion-state{font-size:12px;white-space:nowrap}
 .promotion-state.eligible{color:var(--accent);font-weight:600}
 .promotion-leave-period{display:block;margin-top:3px;color:#874716;font-size:11px;font-weight:500}
+.promotion-table th,.promotion-table td.tenure-cell{text-align:center}
 .leave-tools{row-gap:10px}
 .leave-kpis{grid-template-columns:repeat(5,1fr)}
 .leave-kpis.with-allowance{grid-template-columns:repeat(6,1fr)}
@@ -938,6 +939,8 @@ const promotionPeople = group(D.people, p => promotionPersonKey(p.corp, p.name))
 const promotionNames = group(D.people, p => p.name);
 const promotionMoves = group(D.moves.filter(move => /승진|진급/.test(move.kind)),
   move => promotionPersonKey(move.corp, move.name));
+const promotionRoleMoves = group(D.moves.filter(move => /직책|보직|겸직|겸임/.test(move.kind)),
+  move => promotionPersonKey(move.corp, move.name));
 
 function promotionBounds(year, month, day){
   const n = Number(year), m = Number(month || 1), d = Number(day || 1);
@@ -992,7 +995,7 @@ function promotionGradeStart(person){
   const hireGrade = person.hist.find(line => /^입사 직급\s*:\s*/.test(line))?.replace(/^입사 직급\s*:\s*/, '');
   if (person.pos === '사원' || (hireGrade && hireGrade === person.pos)){
     const date = promotionFullDate(person.hire);
-    return date ? {date, source:person.pos === '사원' ? '입사일' : '입사 직급 확인'} : null;
+    return date ? {date, source:hireGrade === person.pos ? `${hireGrade}로 입사` : '입사일'} : null;
   }
   const key = promotionPersonKey(person.corp, person.name);
   const confirmedMoves = promotionPeople.get(key)?.length === 1 ? (promotionMoves.get(key) || []) : [];
@@ -1020,15 +1023,15 @@ function promotionTenure(person){
   const status = latest <= promotionDate ? 'eligible' : earliest > promotionDate ? 'waiting' : 'review';
   const minYears = promotionCompletedYears(start.date.end), maxYears = promotionCompletedYears(start.date.start);
   const completed = minYears === maxYears ? minYears + '년' : minYears + '~' + maxYears + '년';
-  return {person,next,years,start,status,earliest,latest,completed};
+  return {person,next,years,start,status,latest,completed};
 }
 
 function promotionAssessment(person){
   const row = promotionTenure(person);
-  const periods = promotionLeavePeriods(person).filter(({start,end}) =>
-    start <= promotionDate && (!end || end >= promotionYear + '-01-01'));
+  const periods = promotionLeavePeriods(person).filter(({start}) => start <= promotionDate);
   const onLeave = periods.some(({end}) => !end || promotionDate <= end);
-  return {...row,onLeave,periods};
+  const leaveNotes = person.hist.filter(line => /^(?:육아휴직 추가 1회:|질병휴직 발령:)/.test(line));
+  return {...row,onLeave,periods,leaveNotes};
 }
 
 function promotionKpi(person){
@@ -1055,23 +1058,28 @@ function viewPromotion(){
       <label>법인 <select id="promotionCompany">${option('', '전체', company)}${companies.map(c => option(c,c,company)).join('')}</select></label>
       <label>이름·부서 검색 <input id="promotionQuery" type="search" value="${esc(query)}"></label>
     </div>
-    <div class="tablewrap"><table aria-label="직급 승진 기본자격 현황"><thead><tr>
+    <div class="tablewrap"><table class="promotion-table" aria-label="직급 승진 기본자격 현황"><thead><tr>
       <th>성명</th><th>법인 · 부서</th><th>현재 → 다음 직급</th><th>현 직급 시작</th>
-      <th class="num">현 직급 연수</th><th class="num">소요 연한</th><th>연한 충족 시점</th><th>연한 판정</th><th class="num">KPI 순위</th>
+      <th class="num">현 직급 연수</th><th class="num">승진 기준 연수</th><th>연한 판정</th><th>직책 발령 이력</th><th class="num">KPI 순위</th>
     </tr></thead><tbody>${result.map(row => {
       const p = row.person;
-      const when = !row.latest ? '—' : row.earliest === row.latest ? row.latest : `${row.earliest} ~ ${row.latest}`;
       const profile = P[p.name] === p && promotionNames.get(p.name)?.length === 1;
+      const personKey = promotionPersonKey(p.corp,p.name);
+      const roleMoves = promotionPeople.get(personKey)?.length === 1 ? promotionRoleMoves.get(personKey) || [] : [];
       return `<tr${profile ? ` class="click" data-person="${esc(p.name)}"` : ''}><td>${esc(p.name)}</td>
         <td>${esc(p.corp)} · ${esc(p.team)}</td><td>${esc(p.pos || '—')}${row.next ? ' → ' + esc(row.next) : ''}</td>
         <td>${row.start ? `${esc(row.start.date.label)} <small class="muted">${row.start.source}</small>` : '—'}</td>
-        <td class="num">${row.completed || '—'}</td><td class="num">${row.years ? row.years + '년' : '—'}</td><td>${esc(when)}</td>
+        <td class="num tenure-cell">${row.completed || '—'}</td><td class="num tenure-cell">${row.years ? row.years + '년' : '—'}</td>
         <td class="promotion-state ${row.status}">${PROMOTION_STATUS[row.status]}
           ${row.reason ? `<small class="promotion-leave-period">${esc(row.reason)}</small>` : ''}
-          ${row.periods.map(({start,end}) => `<small class="promotion-leave-period">육아휴직 ${esc(start)} ~ ${esc(end || '(종료일 미기재)')}</small>`).join('')}</td>
+          ${row.periods.map(({start,end}) => `<small class="promotion-leave-period">육아휴직 ${esc(start)} ~ ${esc(end || '(종료일 미기재)')}</small>`).join('')}
+          ${row.leaveNotes.map(note => `<small class="promotion-leave-period">${esc(note)}</small>`).join('')}</td>
+        <td>${[...roleMoves].sort((a,b) => b.date.localeCompare(a.date)).map(move =>
+          `<div><small class="muted">${esc(move.date)} · ${esc(move.kind)}${move.team && !move.after.includes(move.team) ? ' · ' + esc(move.team) : ''}</small><br>${esc([move.before,move.after].filter(value => value && value !== '-').join(' → ') || move.team)}</div>`
+        ).join('') || '—'}</td>
         <td class="num">${promotionKpi(p)}</td></tr>`;
     }).join('') || '<tr><td colspan="9" class="empty">조건에 맞는 직원이 없습니다.</td></tr>'}</tbody></table></div>
-    <p class="note">사원 → 대리 2년 · 대리 → 과장 5년 · 과장 → 차장 5년 · 차장 → 부장 3년. 입사 때부터 현재 직급이었던 직원은 입사일부터, 그 외에는 현 직급 발령일부터 봅니다. 연도나 월만 기록된 경우 충족 가능한 날짜 범위를 표시합니다.</p>
+    <p class="note">사원 → 대리 2년 · 대리 → 과장 5년 · 과장 → 차장 5년 · 차장 → 부장 3년. 입사 때부터 현재 직급이었던 직원은 입사일부터, 그 외에는 현 직급 발령일부터 봅니다. 연도나 월만 확인되면 연수는 가능한 범위로 표시합니다.</p>
     <p class="note">기준일에 육아휴직 중인 직원은 ‘육아휴직’에 집계합니다. 해당 필터에서 연한 판정과 인사이력에 기록된 휴직 기간을 확인할 수 있습니다.</p>
     <p class="note">연수는 기본 자격으로만 표시합니다. 실제 심사는 KPI 순위·팀장평가·승진추천서를 종합합니다. 팀장평가와 승진추천서는 현재 연결된 자료가 없습니다. 직책 발령과 조기승진은 별도 심사합니다.</p>
   </section>`;
