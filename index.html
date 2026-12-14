@@ -959,13 +959,41 @@ function promotionFullDate(value){
 
 function promotionLeavePeriods(person){
   return person.hist.flatMap(line => {
-    const period = /육아\s*휴직\s*\(\s*([^~〜～]+)\s*[~〜～]\s*([^)]*)\)/.exec(line);
+    const period = /^(육아\s*휴직|출산(?:전후)?\s*휴가)\s*\(\s*([^~〜～]+)\s*[~〜～]\s*([^)]*)\)/.exec(line);
     if (!period) return [];
-    const start = promotionFullDate(period[1].trim());
-    const endText = period[2].trim();
+    const start = promotionFullDate(period[2].trim());
+    const endText = period[3].trim();
     const end = promotionFullDate(endText)?.end;
-    return start && (!endText || (end && start.start <= end)) ? [{start:start.start,end}] : [];
+    return start && (!endText || (end && start.start <= end)) ? [{type:period[1].replace(/\s/g,''),start:start.start,end}] : [];
   });
+}
+
+function promotionWorkingTenure(person, periods){
+  const hire = promotionFullDate(person.hire)?.start;
+  if (!hire || !promotionFullDate(promotionDate) || hire > promotionDate) return '';
+  const day = 86400000;
+  const first = Date.parse(hire), last = Date.parse(promotionDate);
+  let coveredThrough = first - day, excluded = 0;
+  for (const {start,end} of [...periods].sort((a,b) => a.start.localeCompare(b.start))){
+    const from = Math.max(Date.parse(start), coveredThrough + day);
+    const to = end ? Math.min(Date.parse(end),last) : last;
+    if (from > to) continue;
+    excluded += to - from + day;
+    coveredThrough = to;
+  }
+  const adjusted = new Date(last + day - excluded);
+  const origin = new Date(first);
+  let months = (adjusted.getUTCFullYear() - origin.getUTCFullYear()) * 12 +
+    adjusted.getUTCMonth() - origin.getUTCMonth();
+  const monthStart = new Date(Date.UTC(origin.getUTCFullYear(), origin.getUTCMonth() + months, 1));
+  const monthEnd = new Date(Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 0));
+  let anchor = monthStart.setUTCDate(Math.min(origin.getUTCDate(), monthEnd.getUTCDate()));
+  if (anchor > adjusted.getTime()){
+    months--;
+    const previous = new Date(Date.UTC(monthEnd.getUTCFullYear(), monthEnd.getUTCMonth(), 0));
+    anchor = previous.setUTCDate(Math.min(origin.getUTCDate(), previous.getUTCDate()));
+  }
+  return `${Math.floor(months / 12)}년 ${months % 12}개월 ${(adjusted.getTime() - anchor) / day}일`;
 }
 
 function promotionHistoryEntry(line){
@@ -1028,10 +1056,13 @@ function promotionTenure(person){
 
 function promotionAssessment(person){
   const row = promotionTenure(person);
-  const periods = promotionLeavePeriods(person).filter(({start}) => start <= promotionDate);
-  const onLeave = periods.some(({end}) => !end || promotionDate <= end);
+  const showWorkingTenure = person.hist.includes('실근속 참고 표시');
+  const periods = promotionLeavePeriods(person).filter(({type,start}) =>
+    (type === '육아휴직' || showWorkingTenure) && start <= promotionDate);
+  const onLeave = periods.some(({type,end}) => type === '육아휴직' && (!end || promotionDate <= end));
+  const workingTenure = showWorkingTenure ? promotionWorkingTenure(person,periods) : '';
   const leaveNotes = person.hist.filter(line => /^(?:육아휴직 추가 1회:|질병휴직 발령:)/.test(line));
-  return {...row,onLeave,periods,leaveNotes};
+  return {...row,onLeave,periods,leaveNotes,workingTenure};
 }
 
 function promotionKpi(person){
@@ -1069,10 +1100,10 @@ function viewPromotion(){
       return `<tr${profile ? ` class="click" data-person="${esc(p.name)}"` : ''}><td>${esc(p.name)}</td>
         <td>${esc(p.corp)} · ${esc(p.team)}</td><td>${esc(p.pos || '—')}${row.next ? ' → ' + esc(row.next) : ''}</td>
         <td>${row.start ? `${esc(row.start.date.label)} <small class="muted">${row.start.source}</small>` : '—'}</td>
-        <td class="num tenure-cell">${row.completed || '—'}</td><td class="num tenure-cell">${row.years ? row.years + '년' : '—'}</td>
+        <td class="num tenure-cell">${row.completed || '—'}${row.workingTenure ? `<small class="promotion-leave-period">실근속 참고 · ${esc(row.workingTenure)}</small>` : ''}</td><td class="num tenure-cell">${row.years ? row.years + '년' : '—'}</td>
         <td class="promotion-state ${row.status}">${PROMOTION_STATUS[row.status]}
           ${row.reason ? `<small class="promotion-leave-period">${esc(row.reason)}</small>` : ''}
-          ${row.periods.map(({start,end}) => `<small class="promotion-leave-period">육아휴직 ${esc(start)} ~ ${esc(end || '(종료일 미기재)')}</small>`).join('')}
+          ${row.periods.map(({type,start,end}) => `<small class="promotion-leave-period">${esc(type)} ${esc(start)} ~ ${esc(end || '(종료일 미기재)')}</small>`).join('')}
           ${row.leaveNotes.map(note => `<small class="promotion-leave-period">${esc(note)}</small>`).join('')}</td>
         <td>${[...roleMoves].sort((a,b) => b.date.localeCompare(a.date)).map(move =>
           `<div><small class="muted">${esc(move.date)} · ${esc(move.kind)}${move.team && !move.after.includes(move.team) ? ' · ' + esc(move.team) : ''}</small><br>${esc([move.before,move.after].filter(value => value && value !== '-').join(' → ') || move.team)}</div>`
@@ -1081,6 +1112,7 @@ function viewPromotion(){
     }).join('') || '<tr><td colspan="9" class="empty">조건에 맞는 직원이 없습니다.</td></tr>'}</tbody></table></div>
     <p class="note">사원 → 대리 2년 · 대리 → 과장 5년 · 과장 → 차장 5년 · 차장 → 부장 3년. 입사 때부터 현재 직급이었던 직원은 입사일부터, 그 외에는 현 직급 발령일부터 봅니다. 연도나 월만 확인되면 연수는 가능한 범위로 표시합니다.</p>
     <p class="note">기준일에 육아휴직 중인 직원은 ‘육아휴직’에 집계합니다. 해당 필터에서 연한 판정과 인사이력에 기록된 휴직 기간을 확인할 수 있습니다.</p>
+    <p class="note">실근속 참고는 입사일부터 기준일까지의 달력 기간에서 확인된 육아휴직·출산휴가를 뺀 값입니다. 승진 연한 판정은 현 직급 연수를 사용합니다.</p>
     <p class="note">연수는 기본 자격으로만 표시합니다. 실제 심사는 KPI 순위·팀장평가·승진추천서를 종합합니다. 팀장평가와 승진추천서는 현재 연결된 자료가 없습니다. 직책 발령과 조기승진은 별도 심사합니다.</p>
   </section>`;
 }
