@@ -128,6 +128,7 @@ body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:non
 .absence-kind.maternity{background:#f7e8f0;color:#80375d}
 .absence-kind.partner{background:#f0e8f8;color:#604185}
 .absence-kind.sick{background:#f9eddd;color:#814715}
+.absence-kind.injury{background:#fbe8e8;color:#8c3737}
 .absence-kind.other{background:#edf0f2;color:#4f5b64}
 .absence-group-start td{border-top:1px solid #dce3e9}
 .absence-identity{vertical-align:middle;text-align:center}
@@ -960,13 +961,13 @@ const absenceRecords = visibleMoves.filter(move => move.note?.startsWith('휴직
   }));
   return {move,start:fields.get('시작') || '',end:fields.get('종료') || '',release:fields.get('EDI 해지') || '',
     returned:fields.get('복직일') || '',quit:fields.get('퇴사일') || '',employment:fields.get('재직 상태') || '',
-    quitReason:fields.get('퇴사 구분') || '',
+    quitReason:fields.get('퇴사 구분') || '',bodyPart:fields.get('부위') || '',
     child:[fields.get('자녀 이름'),fields.get('자녀 생년월일'),fields.get('자녀 성별')].filter(Boolean).join(' · ')};
 });
 const absencePeople = group(absenceRecords, ({move}) => promotionPersonKey(move.corp, move.name));
 const absenceMoves = new Map(absenceRecords.map(record => [record.move,record]));
 const absenceFilter = {corp:'',type:'',year:'',employment:'',query:''};
-const absenceKindClass = {'육아휴직':'parental','출산휴가':'maternity','배우자출산휴가':'partner','질병휴직':'sick'};
+const absenceKindClass = {'육아휴직':'parental','출산휴가':'maternity','배우자출산휴가':'partner','질병휴직':'sick','산재휴직':'injury'};
 function moveAfterText(move){
   const record = absenceMoves.get(move);
   if (!record) return move.after;
@@ -1012,10 +1013,10 @@ function viewAbsence(){
     <div class="tablewrap"><table class="promotion-table" aria-label="휴직현황"><thead><tr>
       <th>성명</th><th>법인</th><th class="absence-kind-col">구분</th><th>휴직 시작일</th><th>휴직 종료일</th><th>복직일</th><th>재직 상태</th>
       <th>비고</th>
-    </tr></thead><tbody>${displayGroups.map(records=>records.map((record,index)=>{const {move,start,end,returned,quit,quitReason,child}=record;return `<tr${index === 0 ? ' class="absence-group-start"' : ''}>
+    </tr></thead><tbody>${displayGroups.map(records=>records.map((record,index)=>{const {move,start,end,returned,quit,quitReason,bodyPart,child}=record;return `<tr${index === 0 ? ' class="absence-group-start"' : ''}>
       ${index === 0 ? `<td class="absence-identity" rowspan="${records.length}">${esc(move.name)}</td>
       <td class="absence-identity" rowspan="${records.length}">${esc(move.corp)}</td>` : ''}
-      <td class="absence-kind-col"><span class="tag absence-kind ${absenceKindClass[move.kind] || 'other'}">${esc(move.kind)}</span></td>
+      <td class="absence-kind-col"><span class="tag absence-kind ${absenceKindClass[move.kind] || 'other'}">${esc(move.kind)}</span>${bodyPart ? `<br><small>${esc(bodyPart)}</small>` : ''}</td>
       <td class="tenure-cell">${esc(start || '—')}</td><td class="tenure-cell">${esc(end || '—')}</td><td class="tenure-cell">${esc(returned || '—')}</td>
       ${index === 0 ? `<td class="tenure-cell absence-identity" rowspan="${records.length}">${esc(quitReason || absenceEmployment(record))}${quit ? `<br><small>${esc(quit)}</small>` : ''}</td>` : ''}
       <td class="w">${esc(child || '—')}</td></tr>`;}).join('')).join('') ||
