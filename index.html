@@ -772,6 +772,30 @@ function leaveForPerson(person){
   return leaveYears.flatMap(year => matched.get(year)?.length === 1 ? matched.get(year) : []);
 }
 
+const leaveAllowancePeople = new Map();
+for (const person of D.people){
+  leaveForPerson(person).forEach(row => leaveAllowancePeople.set(row, leaveAllowancePeople.has(row) ? null : person));
+}
+const LEAVE_ALLOWANCE_EXCLUDED_ROLES = new Set(['팀장','매니저','본부장','실장']);
+
+function leaveAllowance(row, asOf){
+  if (!row.active) return {label:'별도 정산'};
+  if (row.remaining < 0) return {label:'잔여 확인'};
+  if (!row.remaining) return {label:'잔여 없음'};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(row.hire) || !/^\d{4}-\d{2}-\d{2}$/.test(asOf)) return {label:'입사일 확인'};
+  const anniversary = new Date(row.hire + 'T00:00:00Z');
+  if (!Number.isFinite(anniversary.getTime())) return {label:'입사일 확인'};
+  anniversary.setUTCFullYear(anniversary.getUTCFullYear() + 1);
+  if (anniversary.toISOString().slice(0, 10) > asOf) return {label:'1년 도래월 별도 정산'};
+  const person = leaveAllowancePeople.get(row);
+  if (!person?.role) return {label:'직책 확인'};
+  if (LEAVE_ALLOWANCE_EXCLUDED_ROLES.has(person.role.trim())) return {label:'직책 제외'};
+  if (/파트타이머|시간제|단시간/.test([person.team, person.pos, person.role].join(' '))) return {label:'근무시간 확인'};
+  const days = Math.min(row.remaining, 5);
+  if (!(row.allowanceBasis > 0) || !/^\d{6}$/.test(row.allowanceMonth)) return {label:'급여 확인', days};
+  return {amount:Math.round(row.allowanceBasis / 209 * 8 * days), days};
+}
+
 const leaveHeaders = () => leaveMetrics.map(([, label]) => `<th scope="col" class="num">${label}</th>`).join('') +
   '<th scope="col" class="num">소진율</th>';
 const leaveCells = row => leaveMetrics.map(([key]) => `<td class="num">${leaveDays.format(row[key])}</td>`).join('') +
@@ -819,12 +843,24 @@ function viewLeave(){
   const cards = leaveMetrics.map(([key, label]) => `<div class="kpi"><div class="l">${label}</div>
     <div class="v">${rows.length ? leaveDays.format(sum(rows, row => row[key])) + '일' : '—'}</div></div>`).join('');
   const rate = leaveSummaryRate(rows);
+  const showAllowance = leave.year >= '2026' && leave.year === asOf?.slice(0, 4);
+  const allowances = new Map(showAllowance ? rows.map(row => [row, leaveAllowance(row, asOf)]) : []);
+  const allowanceMonths = [...new Set(rows.filter(row => allowances.get(row)?.amount != null)
+    .map(row => row.allowanceMonth))].sort().map(month => `${month.slice(0, 4)}년 ${Number(month.slice(4))}월`);
   const sorter = payTableSort('annual-leave', null, 1);
-  const sortedRows = sorter.rows(rows, (row, key) => key === 'rate' ?
-    leaveRateValue(row.granted, row.used, row.paid) : key === 'active' ? Number(row.active) : row[key]);
+  const sortedRows = sorter.rows(rows, (row, key) => {
+    if (key === 'rate') return leaveRateValue(row.granted, row.used, row.paid);
+    if (key === 'allowance') return allowances.get(row)?.amount;
+    return key === 'active' ? Number(row.active) : row[key];
+  });
   const th = sorter.head;
-  const body = sortedRows.map(row => `<tr><td>${esc(row.company)}</td><td>${esc(row.dept)}</td>
-    <td>${esc(row.name)}</td><td>${row.active ? '재직' : '퇴직'}</td>${leaveCells(row)}</tr>`).join('');
+  const body = sortedRows.map(row => {
+    const a = allowances.get(row);
+    const pay = a ? `<td class="num">${a.amount == null ? esc(a.label) : leaveDays.format(a.amount) + '원'}
+      ${a.days == null ? '' : `<div class="muted">${leaveDays.format(a.days)}일분</div>`}</td>` : '';
+    return `<tr><td>${esc(row.company)}</td><td>${esc(row.dept)}</td>
+      <td>${esc(row.name)}</td><td>${row.active ? '재직' : '퇴직'}</td>${leaveCells(row)}${pay}</tr>`;
+  }).join('');
   return `<section class="card"><h2 id="leaveTitle" tabindex="-1">연차휴가 현황${asOf ? `<small>원본 기준일 ${esc(asOf)}</small>` : ''}</h2>
     <div class="ptools leave-tools">
       <label>연도 <select id="leaveYear">${leaveYears.map(year => option(year, leave.year)).join('')}</select></label>
@@ -840,8 +876,12 @@ function viewLeave(){
     ${rows.length ? `<div class="tablewrap"><table aria-label="직원별 연차휴가 현황"><thead><tr>
       ${th('company','법인')}${th('dept','부서')}${th('name','성명')}${th('active','재직 상태')}
       ${leaveMetrics.map(([key, label]) => th(key, label, 'num')).join('')}${th('rate','소진율','num')}
+      ${showAllowance ? th('allowance','지급할 연차수당','num') : ''}
     </tr></thead><tbody>${body}</tbody></table></div>` : '<p class="empty">조건에 맞는 직원이 없습니다.</p>'}
     <p class="note">소진율 = (사용 일수 + 수당 처리 일수) ÷ 부여 일수. 부여 일수는 원본의 ‘총 연차’이며, 부여 일수가 0이면 소진율은 —로 표시합니다.</p>
+    ${showAllowance ? `<p class="note">연차수당 예상액${allowanceMonths.length ? ' · 급여 기준 ' + allowanceMonths.join(' / ') : ''}.
+      잔여 연차 최대 5일 × 8시간 × (기본급 + 직책수당 + 근속수당) ÷ 209시간.
+      팀장·매니저·본부장·실장 제외. 입사 1년 미만은 1년 도래월에 별도 정산합니다.</p>` : ''}
   </section>`;
 }
 
