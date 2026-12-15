@@ -155,6 +155,7 @@ body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:non
   .plist{max-height:135px}
   .split .tablewrap.side{max-height:212px!important}  /* 휴대폰: 부서·직원 목록은 3개 정도만 보이고 목록 안에서 스크롤 */
 }
+.phone{white-space:nowrap;font-variant-numeric:tabular-nums}
 @media print{
   header{position:static} header nav,.filters{display:none} body{background:#fff} .tablewrap,.plist{max-height:none;overflow:visible}
   .card,.kpi{break-inside:avoid}
@@ -232,6 +233,7 @@ D.people.forEach(p => {
   p.hasRank = p.ranks.some(r => typeof r === 'number');
 });
 const P = {}; D.people.forEach(p => P[p.name] = p);
+const SHOW_CONTACTS = D.people.some(p => typeof p.phone === 'string');
 const CORPS = [...new Set(D.people.map(p => p.corp))];
 $('#fCorp').innerHTML = '<option value="">전체</option>' + CORPS.map(c => `<option>${esc(c)}</option>`).join('');
 if (D.payMonthly && D.payMonthly.length) $('#navPay').hidden = false;
@@ -409,8 +411,8 @@ function viewAll(){
 
   <div class="sec" id="s-list">직원 명단 <small>${rows.length}명 · 행 클릭 시 개인별 보기</small></div>
   <div class="card"><h2><span></span><input type="search" id="q" placeholder="성명·부서·직위·코드 검색" value="${esc(st.q)}" style="width:220px"></h2>
-    <div class="tablewrap"><table><thead><tr>${th('code','코드')}${th('name','성명')}${st.corp ? '' : th('corp','법인')}${th('team','부서')}${th('pos','직위')}${th('role','직책')}${th('hire','입사일')}${th('tenure','근속','num')}${th('aw','포상','num')}${th('amt','포상금','num')}${PAY ? th('pay','2026 급여','num') : ''}</tr></thead><tbody>
-    ${rows.map(p => { const l = p.awards.filter(yOk); return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.code)}</td><td>${esc(p.name)}</td>${st.corp ? '' : `<td>${corpShort(p.corp)}</td>`}<td>${esc(p.team)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="num">${l.length || '-'}</td><td class="num">${won(sum(l, a => a.amount))}</td>${PAY ? `<td class="num">${won(p.pay)}</td>` : ''}</tr>`; }).join('') || '<tr><td colspan="11" class="empty">없음</td></tr>'}
+    <div class="tablewrap"><table><thead><tr>${th('code','코드')}${th('name','성명')}${SHOW_CONTACTS ? th('phone','연락처','c phone') : ''}${st.corp ? '' : th('corp','법인')}${th('team','부서')}${th('pos','직위')}${th('role','직책')}${th('hire','입사일')}${th('tenure','근속','num')}${th('aw','포상','num')}${th('amt','포상금','num')}${PAY ? th('pay','2026 급여','num') : ''}</tr></thead><tbody>
+    ${rows.map(p => { const l = p.awards.filter(yOk); return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.code)}</td><td>${esc(p.name)}</td>${SHOW_CONTACTS ? `<td class="c phone">${esc(p.phone) || '—'}</td>` : ''}${st.corp ? '' : `<td>${corpShort(p.corp)}</td>`}<td>${esc(p.team)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="num">${l.length || '-'}</td><td class="num">${won(sum(l, a => a.amount))}</td>${PAY ? `<td class="num">${won(p.pay)}</td>` : ''}</tr>`; }).join('') || `<tr><td colspan="${9 + (SHOW_CONTACTS ? 1 : 0) + (st.corp ? 0 : 1) + (PAY ? 1 : 0)}" class="empty">없음</td></tr>`}
     </tbody></table></div></div>
 
   <div class="sec" id="s-awlist">개인 포상 전체 내역 <small>${arows.length}건 · ${ylabel()}</small></div>
@@ -518,7 +520,7 @@ function viewPerson(){
         <div><div class="name">${esc(p.name)}</div><div class="muted">${esc(p.corp)} · ${esc(p.team)}</div>
           <div style="margin-top:6px">${p.pos ? `<span class="tag">${esc(p.pos)}</span>` : ''}${p.role ? `<span class="tag">${esc(p.role)}</span>` : ''}</div></div>
         <dl><dt>코드</dt><dd>${esc(p.code) || '-'}</dd><dt>생년월일</dt><dd>${esc(p.birth) || '-'} ${p.age != null ? `<span class="muted">(만 ${p.age}세)</span>` : ''}</dd>
-            <dt>입사일</dt><dd>${esc(p.hire) || '-'}</dd><dt>근속</dt><dd>${esc(p.tenureText) || '-'}</dd></dl>
+            <dt>입사일</dt><dd>${esc(p.hire) || '-'}</dd><dt>근속</dt><dd>${esc(p.tenureText) || '-'}</dd>${SHOW_CONTACTS ? `<dt>연락처</dt><dd class="phone">${esc(p.phone) || '—'}</dd>` : ''}</dl>
         <dl><dt>개인포상</dt><dd><b>${l.length}건</b> <span class="muted">${plabel(p)}</span></dd><dt>포상금</dt><dd>${won(sum(l, a => a.amount))}${sum(l, a => a.amount) ? '원' : ''}</dd>
             <dt>최근 포상</dt><dd>${byY[0] ? byY[0][0] + '년' : '-'}</dd><dt>2026 발령</dt><dd>${p.moves.length}건</dd></dl>${payDl(p)}
       </div></div>
