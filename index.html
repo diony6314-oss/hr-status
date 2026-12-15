@@ -93,6 +93,7 @@ td.aw .chip,td.w .tag,td.aw .tag{max-width:100%;white-space:normal}
 .team-spend-table{--table-min:29rem}
 .team-award-table,.roster-table,.person-pay-list{--table-min:51rem}
 .move-table,.team-member-table{--table-min:42rem}
+.team-member-table td.team-member-note{text-align:left}
 .award-history-table{--table-min:38rem}
 .team-picker-table{--table-min:0}
 .person-pay-table{--table-min:39rem}
@@ -508,8 +509,8 @@ function viewTeam(){
     ]) + teamLeaveCard(T) + `<div class="card"><h2>${esc(T.team)} 구성원 · 개인포상 <small>${ylabel()}</small></h2>
       <div class="tablewrap" style="max-height:none"><table class="team-member-table table-fixed"><thead><tr><th class="col-name">성명</th><th class="col-short">직위</th><th class="col-short">직책</th><th class="col-date">입사일</th><th class="num col-name">근속</th><th>최근 발령</th><th class="col-detail">포상내역</th><th class="num col-amount">포상금</th></tr></thead><tbody>
       ${mem.map(p => { const l = p.awards.filter(yOk);
-        return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="muted w">${esc(displayHistory(p.hist.at(-1) || ''))}</td>
-        <td class="w aw">${l.length ? [...group(l, a => a.year)].map(([y, g]) => `<div><span class="muted">${y}</span> ${g.map(chip).join('')}</div>`).join('') : '<span class="muted">-</span>'}</td><td class="num">${won(sum(l, a => a.amount))}</td></tr>`; }).join('')}
+        return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="muted w team-member-note">${esc(displayHistory(p.hist.at(-1) || ''))}</td>
+        <td class="w aw team-member-note">${l.length ? [...group(l, a => a.year)].map(([y, g]) => `<div><span class="muted">${y}</span> ${g.map(chip).join('')}</div>`).join('') : '<span class="muted">-</span>'}</td><td class="num">${won(sum(l, a => a.amount))}</td></tr>`; }).join('')}
       </tbody></table></div>${CAT_LEGEND()}</div>
       ${tsx ? `<div class="grid2">
         <div class="card"><h2>2026 팀포상 지급 <small>${tsx.b.length}건 · ${won(tsx.budget)}</small></h2>
