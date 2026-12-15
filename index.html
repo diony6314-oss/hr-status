@@ -191,12 +191,24 @@ body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:non
   .split .tablewrap.side{max-height:212px!important}  /* 휴대폰: 부서·직원 목록은 3개 정도만 보이고 목록 안에서 스크롤 */
 }
 .phone{white-space:nowrap;font-variant-numeric:tabular-nums}
+.contact-table{--table-min:32rem}
+.contact-tools{margin-bottom:12px}
+.contact-tools input{min-width:12rem}
+.contact-tools button{margin-left:auto}
+body.vcontacts .filters label:last-child{display:none}
 @media print{
   header{position:static} header nav,.filters{display:none} body{background:#fff} .tablewrap,.plist{max-height:none;overflow:visible}
   .card,.kpi{break-inside:avoid}
   table{min-width:0}
   .table-fixed{table-layout:auto}
   .leave-usage-dialog{display:none}
+  body.vcontacts header,body.vcontacts .contact-tools{display:none}
+  body.vcontacts main{max-width:none;padding:0}
+  .contact-card{break-inside:auto;border:0;padding:0}
+  .contact-card .tablewrap{border:0}
+  .contact-table thead{display:table-header-group}
+  .contact-table th{position:static}
+  .contact-table tr{break-inside:avoid}
 }
 </style>
 </head>
@@ -223,6 +235,7 @@ body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:non
     <button data-v="all" class="on">종합</button>
     <button data-v="team">팀별</button>
     <button data-v="person">개인별</button>
+    <button data-v="contacts">연락처</button>
     <button data-v="pay" id="navPay" hidden>연봉현황</button>
     <button data-v="leave">연차휴가 현황</button>
     <button data-v="promotion">인사발령 대상자</button>
@@ -288,6 +301,7 @@ const moveYears = [...new Set([String(BASE.getFullYear()), ...visibleMoves.map(m
 
 const st = {view:'all', corp:'', year:'', team:null, person:null, q:'', pq:'', mq:'', moveYear:String(BASE.getFullYear()), aq:'', sort:{k:'team', d:1}, asort:{k:'year', d:-1}, pcorp:'', pyear:'', pexec:false, pteam:'', pf:null, paySort:new Map()};
 const people = () => D.people.filter(p => !st.corp || p.corp === st.corp);
+let contactQuery = '';
 const yOk = a => !st.year || a.year == st.year;
 const awOf = ps => ps.flatMap(p => p.awards.filter(yOk));
 const teamOk = () => !st.corp || st.corp === '디오니';   // 2026 팀포상(카드)은 디오니 영업 3개 팀
@@ -587,6 +601,31 @@ function viewPerson(){
     <div class="plist">${list.map(x => `<div class="${x.name === st.person ? 'on' : ''}" data-person="${esc(x.name)}"><span>${esc(x.name)} <span class="m">${esc(x.pos)}</span></span><span class="m">${st.corp ? '' : corpShort(x.corp) + ' · '}${esc(x.team)}</span></div>`).join('') || '<div class="empty">없음</div>'}</div>
     <div class="note">${list.length}명 · 법인·부서·직위 순</div></div>
     <div>${detail}</div></div>`;
+}
+
+function viewContacts(){
+  const query = contactQuery.trim().toLocaleLowerCase('ko');
+  const rows = people().filter(p =>
+    [p.name, p.team].some(value => String(value ?? '').toLocaleLowerCase('ko').includes(query))
+  ).sort((a, b) => a.corp.localeCompare(b.corp, 'ko') ||
+    a.team.localeCompare(b.team, 'ko') || a.name.localeCompare(b.name, 'ko'));
+
+  return `<section class="card contact-card">
+    <h2>직원 연락처 <small>${rows.length}명</small></h2>
+    <div class="ptools contact-tools">
+      <input type="search" id="contactQuery" aria-label="연락처 이름·부서 검색"
+        placeholder="이름·부서 검색" value="${esc(contactQuery)}">
+      <button type="button" class="leave-details" data-print-contacts${rows.length ? '' : ' disabled'}>연락처 인쇄</button>
+    </div>
+    <div class="tablewrap"><table class="contact-table table-fixed" aria-label="직원 연락처">
+      <thead><tr><th scope="col" class="col-name">성명</th><th scope="col">법인</th><th scope="col">부서</th>
+        <th scope="col" class="col-short">직위</th><th scope="col" class="col-name">직책</th>
+        <th scope="col" class="col-phone">연락처</th></tr></thead>
+      <tbody>${rows.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.corp)}</td><td>${esc(p.team) || '—'}</td>
+        <td>${esc(p.pos) || '—'}</td><td>${esc(p.role) || '—'}</td><td class="phone">${esc(p.phone) || '—'}</td></tr>`).join('') ||
+        '<tr><td colspan="6" class="empty">검색 결과가 없습니다.</td></tr>'}</tbody>
+    </table></div>
+  </section>`;
 }
 
 /* ---------- 연봉현황 ---------- */
@@ -1332,14 +1371,21 @@ function render(keep){
   document.body.classList.toggle('vleave', st.view === 'leave');
   document.body.classList.toggle('vpromotion', st.view === 'promotion');
   document.body.classList.toggle('vabsence', st.view === 'absence');
+  document.body.classList.toggle('vcontacts', st.view === 'contacts');
   const html = st.view === 'absence' ? viewAbsence() : st.view === 'promotion' ? viewPromotion() : st.view === 'leave' ? viewLeave() : st.view === 'all' ? viewAll() :
-    st.view === 'team' ? viewTeam() : st.view === 'pay' ? viewPay() : viewPerson();
+    st.view === 'team' ? viewTeam() : st.view === 'pay' ? viewPay() : st.view === 'contacts' ? viewContacts() : viewPerson();
   let kept = false;
   if (keep && $('#app').contains(keep)){ const tmp = document.createElement('div'); tmp.innerHTML = html; kept = swapKeep($('#app'), tmp, keep); }
   if (!kept) $('#app').innerHTML = html;
   if (st.view === 'leave') bindLeaveControls();
   if (st.view === 'promotion') bindPromotionControls();
   if (st.view === 'absence') bindAbsenceControls();
+  if (st.view === 'contacts') $('#contactQuery').oninput = e => {
+    contactQuery = e.target.value;
+    const y = window.scrollY;
+    render(e.target);
+    window.scrollTo(0, y);
+  };
   const my = $('#moveYear'); if (my) my.onchange = e => keepScroll(() => st.moveYear = e.target.value);
   const pc = $('#pCorp'); if (pc) pc.onchange = e => keepScroll(() => st.pcorp = e.target.value);
   const py = $('#pYear'); if (py) py.onchange = e => keepScroll(() => st.pyear = e.target.value);
@@ -1356,6 +1402,7 @@ function toDetail(){
 function keepScroll(fn){ const y = window.scrollY; fn(); render(); window.scrollTo(0, y); }
 document.addEventListener('click', e => {
   if (e.target.closest('#jump a')) return;
+  if (e.target.closest('[data-print-contacts]')){ window.print(); return; }
   const nav = e.target.closest('nav button'); if (nav){ st.view = nav.dataset.v; if (st.view === 'leave') leave.team = '';
     if (st.view === 'absence') absenceFilter.query = '';
     render(); window.scrollTo(0, 0); saveHist(); return; }
