@@ -1405,6 +1405,7 @@ function promotionGradeStart(person){
 
 function promotionTenure(person){
   if (person.hist.includes('승진 제외: 계약직')) return {person,status:'excluded',reason:'계약직'};
+  if (person.pos === '주임') return {person,status:'excluded',reason:'주임'};
   const rule = PROMOTION_RULES.get(person.pos);
   if (!rule) return {person,status:'noRule'};
   const [next, years] = rule;
