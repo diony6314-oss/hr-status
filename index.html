@@ -226,6 +226,24 @@ body.vcontacts .filters{display:none}
 .award-summary.team{max-width:280px}
 .award-summary.team .kpis{grid-template-columns:1fr}
 body.v-award-team #fYearLabel{display:none}
+body.v-overview #fYearLabel{display:none}
+.staffing-table{--table-min:45rem}
+.staffing-events{--table-min:26rem}
+.staffing-events td:last-child{text-align:left}
+.staffing-detail summary,.staffing-link{cursor:pointer}
+.staffing-link{border:0;background:none;padding:0;color:var(--accent);font:inherit;text-align:left;text-decoration:underline}
+.staffing-block{margin-bottom:18px}
+.team-section>summary{cursor:pointer;font-weight:700}
+.team-section>summary small{margin-left:8px;color:var(--mute);font-weight:400}
+.team-section[open]>summary{margin-bottom:10px}
+.team-section .tablewrap,.team-moves{max-height:340px}
+.team-moves{overflow:auto}
+.team-leave-brief{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+.team-leave-brief h2{margin:0}
+.team-leave-brief dl,.team-leave-brief dl div{display:flex;gap:6px 14px;flex-wrap:wrap;margin:0}
+.team-leave-brief dl div{gap:5px}
+.team-leave-brief dd{margin:0;font-weight:600}
+.team-leave-brief .leave-details{margin-left:auto}
 #s-team-workshop{scroll-margin-top:130px}
 @media print{
   header{position:static} header nav,.filters{display:none} body{background:#fff} .tablewrap,.plist{max-height:none;overflow:visible}
@@ -401,39 +419,122 @@ function evalTable(){
 }
 
 /* ---------- 종합 ---------- */
-const JUMPS = [['s-hr','인력'],['s-move','인사발령'],['s-list','직원명단']];
+const JUMPS = [['s-hr','인력'],['s-staffing-events','인력 변동'],['s-move','인사발령'],['s-list','직원명단']];
 const AWARD_JUMPS = {personal:[['s-aw','개인포상'],['s-awlist','포상내역']], team:[['s-team','팀포상'],['s-team-workshop','워크샵 포상']]};
+const STAFFING_COMPANIES = ['디오니','디오니엘앤비','디오니코리아','디오니카페','디오니스토어'];
+
+function staffingCompany(value){
+  const name = promotionCorp(value || '').replace(/\s/g,'');
+  return ['코리아','카페','스토어'].includes(name) ? '디오니' + name : name;
+}
+
+function viewStaffingOverview(){
+  const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const sourceDate = promotionFullDate(D.base)?.start;
+  const asOf = sourceDate && sourceDate < today ? sourceDate : today;
+  const monthStart = asOf.slice(0,7) + '-01';
+  const end = new Date(Date.parse(asOf) + 30 * 86400000).toISOString().slice(0,10);
+  const corp = staffingCompany(st.corp);
+  const companies = [...new Set([...STAFFING_COMPANIES,...CORPS.map(staffingCompany).filter(Boolean)])].filter(name => !corp || corp === name);
+  const byCompany = group(D.people, p => staffingCompany(p.corp));
+  const primaryOrder = (company) => STAFFING_COMPANIES.indexOf(staffingCompany(company));
+  const employees = new Map();
+  const eligible = D.people.filter(p => !p.hire || (promotionFullDate(p.hire)?.start || '') <= asOf);
+  for (const person of [...eligible].sort((a,b) => primaryOrder(a.corp) - primaryOrder(b.corp))){
+    const birth = promotionFullDate(person.birth)?.start;
+    const key = birth ? JSON.stringify([person.name.replace(/\s/g,''),birth]) : JSON.stringify([person.corp,person.code,person.name]);
+    if (!employees.has(key)) employees.set(key,person);
+  }
+  const current = [...employees.values()].filter(p => !corp || staffingCompany(p.corp) === corp);
+  const longLeave = ({move}) => /휴직|^출산(?:전후)?\s*휴가$/.test(move.kind);
+  const absent = new Set(current.filter(person => {
+    const key = promotionPersonKey(person.corp,person.name);
+    return promotionPeople.get(key)?.length === 1 && (absencePeople.get(key) || []).some(record =>
+      longLeave(record) && record.start && record.start <= asOf &&
+      ![record.returned,record.release,record.quit].some(date => date && date <= asOf) && (!record.end || asOf <= record.end));
+  }));
+  const events = new Map();
+  const addEvent = (type, value, person, to = '') => {
+    const date = promotionFullDate(value)?.start;
+    const company = staffingCompany(person.corp);
+    if (!date || date < monthStart || date > end || !company || (corp && company !== corp && to !== corp)) return;
+    const key = JSON.stringify([type,date,company,person.name,to]);
+    if (!events.has(key)) events.set(key,{type,date,company,name:person.name,team:person.team,to});
+  };
+  for (const person of [...employees.values(), ...D.people.filter(p => promotionFullDate(p.hire)?.start > asOf)]) addEvent('입사',person.hire,person);
+  for (const record of absenceRecords){
+    if (longLeave(record)){
+      addEvent('휴직·휴가',record.start,record.move);
+      addEvent('복직',record.returned,record.move);
+      if (!record.returned && record.end > asOf && (!record.quit || record.end < record.quit)) addEvent('휴직 종료 예정',record.end,record.move);
+    }
+    addEvent('퇴사',record.quit,record.move);
+  }
+  for (const move of visibleMoves){
+    if (move.note?.startsWith('휴직현황 기록\n')) continue;
+    if (/^(?:입사|신규채용)$/.test(move.kind)) addEvent('입사',move.date,move);
+    if (/^(?:퇴사|퇴직)$/.test(move.kind)) addEvent('퇴사',move.date,move);
+    if (move.kind === '복직') addEvent('복직',move.date,move);
+    if (/전적|법인\s*이동/.test(move.kind)){
+      const before = STAFFING_COMPANIES.find(company => move.before.trim().startsWith(company) &&
+        !STAFFING_COMPANIES.some(other => other.length > company.length && move.before.trim().startsWith(other)));
+      const after = STAFFING_COMPANIES.find(company => move.after.trim().startsWith(company) &&
+        !STAFFING_COMPANIES.some(other => other.length > company.length && move.after.trim().startsWith(other)));
+      if (before && after && before !== after) addEvent('법인 이동',move.date,{...move,corp:before},after);
+    }
+  }
+  const allEvents = [...events.values()];
+  const monthly = allEvents.filter(event => event.date <= asOf);
+  const upcoming = allEvents.filter(event => event.date > asOf);
+  const transferCount = (rows, company) => rows.filter(row => row.type === '법인 이동' && (row.company === company || row.to === company)).length;
+  const asEventTable = (rows, empty) => rows.length ? `<div class="tablewrap"><table class="staffing-events"><thead><tr><th>날짜</th><th>구분</th><th>사업장</th><th>성명 · 부서</th></tr></thead><tbody>${[...rows].sort((a,b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name,'ko')).map(row => `<tr><td>${row.date}</td><td>${esc(row.type)}</td><td>${esc(row.company)}${row.to ? ` → ${esc(row.to)}` : ''}</td><td class="w">${esc(row.name)}${row.team ? ` · ${esc(row.team)}` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${empty}</div>`;
+  const teamsOnLeave = [...group([...absent],tkey)].sort((a,b) => b[1].length - a[1].length || a[0].localeCompare(b[0],'ko'));
+  const businessCount = companies.filter(company => byCompany.has(company)).length;
+  return `<div class="sec" id="s-hr">인력 현황 <small>기준일 ${asOf}</small></div>
+  ${kpis([['재직',current.length + '명',`인원현황 ${businessCount}/${companies.length}개 사업장`],['휴직·출산휴가',absent.size + '명','휴직현황 기준'],['현재 근무',current.length - absent.size + '명','재직 인원에서 휴직·출산휴가 인원 제외'],['이번 달 입사',monthly.filter(row => row.type === '입사').length + '명','연결 자료에서 확인된 입사']])}
+  <div class="card staffing-block"><h2>사업장별 인력 <small>${Number(asOf.slice(5,7))}월 변동</small></h2>
+    <div class="tablewrap"><table class="staffing-table"><thead><tr><th>사업장</th><th>재직</th><th>현재 근무</th><th>휴직·출산휴가</th><th>입사 확인</th><th>퇴사 확인</th><th>법인 이동 확인</th></tr></thead><tbody>
+    ${companies.map(company => {
+      if (!byCompany.has(company)) return `<tr><td>${esc(company)}</td><td colspan="6" class="muted">인원 자료 확인 필요</td></tr>`;
+      const roster = current.filter(person => staffingCompany(person.corp) === company);
+      const out = roster.filter(person => absent.has(person)).length;
+      const rows = monthly.filter(event => event.company === company);
+      return `<tr><td>${esc(company)}</td><td>${roster.length}</td><td>${roster.length - out}</td><td>${out}</td><td>${rows.filter(row => row.type === '입사').length}</td><td>${rows.filter(row => row.type === '퇴사').length || '—'}</td><td>${transferCount(monthly,company) || '—'}</td></tr>`;
+    }).join('')}</tbody></table></div>
+    <p class="note">재직은 인원현황의 소속 법인 기준입니다. 같은 성명·생년월일이 여러 법인에 있으면 디오니·엘앤비 소속을 우선합니다. 퇴사·법인 이동은 확인된 기록만 표시합니다. 전월 말 대비 증감은 전체 변동 자료가 필요합니다.</p>
+  </div>
+  <div class="sec" id="s-staffing-events">인력 변동</div>
+  <div class="grid2 staffing-block">
+    <div class="card"><h2>이번 달 확인된 변동</h2>${asEventTable(monthly,'연결 자료에 확인된 변동이 없습니다.')}</div>
+    <div class="card"><h2>앞으로 30일 <small>${end}까지</small></h2>${asEventTable(upcoming,'연결 자료에 등록된 예정이 없습니다.')}<p class="note">복직일이 등록된 경우 복직, 종료일만 있는 경우 휴직 종료 예정으로 표시합니다.</p></div>
+  </div>
+  ${teamsOnLeave.length ? `<div class="card staffing-block"><h2>휴직·출산휴가가 있는 부서</h2><div class="tablewrap"><table><thead><tr><th>부서</th><th>인원</th></tr></thead><tbody>${teamsOnLeave.map(([key,rows]) => `<tr><td><button type="button" class="staffing-link" data-team="${esc(key)}">${esc(rows[0].corp)} · ${esc(tname(key))}</button></td><td>${rows.length}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
+}
+
 function viewAll(){
   const ps = people();
-  const newHires = ps.filter(p => p.hire && p.hire.startsWith(String(BASE.getFullYear())));
-  const byCorp = group(ps, p => p.corp);
   const corpMoves = appointmentMoves.filter(m => !st.corp || promotionCorp(m.corp) === promotionCorp(st.corp));
-  const mvAll = corpMoves.filter(m => moveYear(m) === String(BASE.getFullYear()));
   const mv = corpMoves.filter(m => (!st.moveYear || moveYear(m) === st.moveYear) &&
     (!st.mq || `${m.name} ${m.corp} ${m.team} ${m.kind} ${m.before} ${m.after} ${m.note}`.includes(st.mq)))
     .sort((a,b) => b.date.localeCompare(a.date));
   const teams = [...group(ps, tkey)].map(([k, l]) => [(st.corp ? '' : corpShort(k.split('|')[0]) + ' · ') + tname(k), l.length]).sort((a, b) => b[1] - a[1]);
   // 직원명단
-  let rows = ps.filter(p => !st.q || (p.name + p.team + p.pos + p.role + p.code).includes(st.q));
+  let rows = ps.filter(p => !st.q || (p.name + p.team + p.pos + p.role).includes(st.q));
   const k = st.sort.k, d = st.sort.d;
-  const val = p => k === 'pos' ? POS.indexOf(p.pos) : k === 'aw' ? p.awards.filter(yOk).length : k === 'amt' ? sum(p.awards.filter(yOk), a => a.amount) : k === 'team' ? p.corp + p.team : p[k];
+  const val = p => k === 'pos' ? POS.indexOf(p.pos) : k === 'team' ? p.corp + p.team : p[k];
   rows.sort((a, b) => cmp(val(a), val(b), d) || POS.indexOf(a.pos) - POS.indexOf(b.pos) || a.name.localeCompare(b.name));
   const th = (key, label, cls = '') => `<th class="${cls}" data-sort="${key}">${label}${sortArrow(st.sort, key)}</th>`;
 
   return `
-  <div class="sec" id="s-hr">인력 현황 <small>기준일 ${D.base}</small></div>
-  ${kpis([
-    ['재직 인원', ps.length + '명', [...byCorp].map(([c, l]) => `${corpShort(c)} ${l.length}`).join(' · ')],
-    ['평균 근속', yrs(avg(ps, p => p.tenure)), `평균 연령 ${avg(ps, p => p.age) ? avg(ps, p => p.age).toFixed(1) : '-'}세`],
-    [`${BASE.getFullYear()}년 입사`, newHires.length + '명', ps.length ? Math.round(newHires.length / ps.length * 100) + '% (재직자 중)' : ''],
-    [`${BASE.getFullYear()}년 인사발령`, mvAll.length + '건', [...group(mvAll, m => m.kind)].sort((a, b) => b[1].length - a[1].length).slice(0, 3).map(([k, l]) => `${k} ${l.length}`).join(' · ')],
-  ])}
+  ${viewStaffingOverview()}
+  <details class="card staffing-detail staffing-block"><summary>부서별 인원 · 직위 · 근속 · 연령</summary>
   <div class="grid2">
     <div class="card"><h2>부서별 인원 <small>${teams.length}개 부서</small></h2>${hbars(teams)}</div>
     <div class="card"><h2>직위 구성</h2>${hbars(counts(ps, p => p.pos, POS))}
       <h3>근속 구간</h3>${hbars(counts(ps, p => tenureBand(p.tenure), BANDS))}
       <h3>연령대</h3>${hbars(counts(ps, p => ageBand(p.age), AGES))}</div>
   </div>
+  </details>
 
   <div class="sec" id="s-move">인사발령 이력 <small>${mv.length}건</small></div>
   <div class="card"><div class="ptools"><label>발령 연도 <select id="moveYear">
@@ -445,9 +546,9 @@ function viewAll(){
     <div class="note">발령일이 확인되지 않은 경우 자료의 연도만 표시합니다.</div></div>
 
   <div class="sec" id="s-list">직원 명단 <small>${rows.length}명 · 행 클릭 시 개인별 보기</small></div>
-  <div class="card"><h2><span></span><input type="search" id="q" placeholder="성명·부서·직위·코드 검색" value="${esc(st.q)}" style="width:220px"></h2>
-    <div class="tablewrap"><table class="roster-table table-fixed"><thead><tr>${th('code','코드','col-code')}${th('name','성명','col-name')}${SHOW_CONTACTS ? th('phone','연락처','col-phone') : ''}${st.corp ? '' : th('corp','법인')}${th('team','부서')}${th('pos','직위')}${th('role','직책')}${th('hire','입사일','col-date')}${th('tenure','근속','num col-name')}${th('aw','포상','num col-short')}${th('amt','포상금','num col-amount')}${PAY ? th('pay','2026 급여','num col-amount') : ''}</tr></thead><tbody>
-    ${rows.map(p => { const l = p.awards.filter(yOk); return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.code)}</td><td>${esc(p.name)}</td>${SHOW_CONTACTS ? `<td class="c phone">${esc(p.phone) || '—'}</td>` : ''}${st.corp ? '' : `<td>${corpShort(p.corp)}</td>`}<td>${esc(p.team)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="num">${l.length || '-'}</td><td class="num">${won(sum(l, a => a.amount))}</td>${PAY ? `<td class="num">${won(p.pay)}</td>` : ''}</tr>`; }).join('') || `<tr><td colspan="${9 + (SHOW_CONTACTS ? 1 : 0) + (st.corp ? 0 : 1) + (PAY ? 1 : 0)}" class="empty">없음</td></tr>`}
+  <div class="card"><h2><span></span><input type="search" id="q" placeholder="성명·부서·직위 검색" value="${esc(st.q)}" style="width:220px"></h2>
+    <div class="tablewrap"><table class="roster-table table-fixed"><thead><tr>${th('name','성명','col-name')}${st.corp ? '' : th('corp','법인')}${th('team','부서')}${th('pos','직위')}${th('role','직책')}${th('hire','입사일','col-date')}${th('tenure','근속','num col-name')}</tr></thead><tbody>
+    ${rows.map(p => `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td>${st.corp ? '' : `<td>${esc(p.corp)}</td>`}<td>${esc(p.team)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td></tr>`).join('') || `<tr><td colspan="${st.corp ? 6 : 7}" class="empty">없음</td></tr>`}
     </tbody></table></div></div> `;
 }
 
@@ -553,36 +654,36 @@ function viewTeam(){
     const mem = [...T.mem].sort((a, b) => POS.indexOf(a.pos) - POS.indexOf(b.pos) || (a.hire || '').localeCompare(b.hire || ''));
     const ranked = mem.filter(p => p.hasRank);
     const names = new Set(mem.map(p => p.name));
-    const mv = appointmentMoves.filter(m => names.has(m.name) && moveYear(m) === String(BASE.getFullYear()));
+    const mv = appointmentMoves.filter(m => names.has(m.name) && (!m.corp || staffingCompany(m.corp) === staffingCompany(T.corp)) && moveYear(m) === String(BASE.getFullYear())).sort((a,b) => b.date.localeCompare(a.date));
     const A = awOf(mem);
     const tsx = TS.find(t => TEAMMAP[t.team] === T.k);
-    detail = kpis([
+    detail = `<div class="sec">${esc(T.team)} <small>${esc(T.corp)}</small></div>` + kpis([
       ['인원', T.n + '명', `평균 근속 ${yrs(T.ten)} · 평균 ${avg(mem, p => p.age) ? avg(mem, p => p.age).toFixed(1) : '-'}세`],
       ['개인포상', A.length + '건', `수상자 ${new Set(A.map(a => a.name)).size}명 · ${ylabel()}`],
       ['개인 포상금', man(sum(A, a => a.amount)), '2023년 실적분부터'],
       ['2026 팀포상', tsx ? man(tsx.budget) : '-', tsx ? `사용 ${man(tsx.used)} · 잔액 ${man(tsx.budget - tsx.used)} · ${pct(tsx.used, tsx.budget)}` : '팀포상(카드) 대상 아님'],
-    ]) + teamLeaveCard(T) + `<div class="card"><h2>${esc(T.team)} 구성원 · 개인포상 <small>${ylabel()}</small></h2>
-      <div class="tablewrap" style="max-height:none"><table class="team-member-table table-fixed"><thead><tr><th class="col-name">성명</th><th class="col-short">직위</th><th class="col-short">직책</th><th class="col-date">입사일</th><th class="num team-tenure">근속</th><th>최근 발령</th><th class="col-detail">포상내역</th><th class="num col-amount">포상금</th></tr></thead><tbody>
+    ]) + `<div class="grid2 staffing-block">
+        <div class="card"><h2>직위 구성</h2>${hbars(counts(mem, p => p.pos, POS))}</div>
+        <div class="card"><h2>${BASE.getFullYear()}년 인사발령 <small>${mv.length}건</small></h2>
+          ${mv.length ? `<ul class="list team-moves">${mv.map(m => `<li><span class="d">${esc(m.date)}</span><span><b>${esc(m.name)}</b> ${esc(moveChange(m))} <span class="tag">${esc(m.kind)}</span></span></li>`).join('')}</ul>` : '<div class="empty">없음</div>'}</div>
+      </div>` + teamLeaveCard(T) + `<details class="card team-section"><summary>구성원 · 개인포상 <small>${T.n}명 · ${ylabel()}</small></summary>
+      <div class="tablewrap"><table class="team-member-table table-fixed"><thead><tr><th class="col-name">성명</th><th class="col-short">직위</th><th class="col-short">직책</th><th class="col-date">입사일</th><th class="num team-tenure">근속</th><th>최근 발령</th><th class="col-detail">포상내역</th><th class="num col-amount">포상금</th></tr></thead><tbody>
       ${mem.map(p => { const l = p.awards.filter(yOk);
         return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="muted w">${esc(p.appointmentHistory.at(-1))}</td>
         <td class="w aw">${l.length ? [...group(l, a => a.year)].map(([y, g]) => `<div class="team-award-year"><span class="muted">${y}</span><div class="team-award-badges">${g.map(chip).join('')}</div></div>`).join('') : '<span class="muted">-</span>'}</td><td class="num">${won(sum(l, a => a.amount))}</td></tr>`; }).join('')}
-      </tbody></table></div>${CAT_LEGEND()}</div>
+      </tbody></table></div>${CAT_LEGEND()}</details>
       ${tsx ? `<div class="grid2">
-        <div class="card"><h2>2026 팀포상 지급 <small>${tsx.b.length}건 · ${won(tsx.budget)}</small></h2>
-          <ul class="list">${tsx.b.map(b => `<li><span class="d">${b.month}월</span><span>${esc(b.purpose)}</span><span class="a">${won(b.amount)}</span></li>`).join('')}</ul></div>
-        <div class="card"><h2>팀포상금 사용 <small>${tsx.s.length}건 · ${won(tsx.used)}</small></h2>
-          ${tsx.s.length ? `<ul class="list">${[...tsx.s].sort((a, b) => b.date.localeCompare(a.date)).map(s => `<li><span class="d">${s.date.slice(5)}</span><span>${esc(s.memo)} <span class="muted">${esc(s.place)}</span></span><span class="a">${won(s.amount)}</span></li>`).join('')}</ul>` : '<div class="empty">사용 내역 없음</div>'}
-          <div class="note">잔액 ${won(tsx.budget - tsx.used)}원 · 사용률 ${pct(tsx.used, tsx.budget)}</div></div>
+        <details class="card team-section"><summary>2026 팀포상 지급 <small>${tsx.b.length}건 · ${won(tsx.budget)}</small></summary>
+          <ul class="list team-moves">${tsx.b.map(b => `<li><span class="d">${b.month}월</span><span>${esc(b.purpose)}</span><span class="a">${won(b.amount)}</span></li>`).join('')}</ul></details>
+        <details class="card team-section"><summary>팀포상금 사용 <small>${tsx.s.length}건 · ${won(tsx.used)}</small></summary>
+          ${tsx.s.length ? `<ul class="list team-moves">${[...tsx.s].sort((a, b) => b.date.localeCompare(a.date)).map(s => `<li><span class="d">${s.date.slice(5)}</span><span>${esc(s.memo)} <span class="muted">${esc(s.place)}</span></span><span class="a">${won(s.amount)}</span></li>`).join('')}</ul>` : '<div class="empty">사용 내역 없음</div>'}
+          <div class="note">잔액 ${won(tsx.budget - tsx.used)}원 · 사용률 ${pct(tsx.used, tsx.budget)}</div></details>
       </div>` : ''}
-      ${ranked.length ? `<div class="card"><h2>2026년 월별 영업평가 순위 (개인) <small>숫자가 작을수록 상위</small></h2>
-        <div class="tablewrap" style="max-height:none"><table class="heat"><thead><tr><th class="col-name">성명</th>${D.months.map(m => `<th>${m}</th>`).join('')}</tr></thead><tbody>
+      ${ranked.length ? `<details class="card team-section"><summary>2026년 월별 영업평가 순위 (개인) <small>숫자가 작을수록 상위</small></summary>
+        <div class="tablewrap"><table class="heat"><thead><tr><th class="col-name">성명</th>${D.months.map(m => `<th>${m}</th>`).join('')}</tr></thead><tbody>
         ${ranked.map(p => `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td>${p.ranks.map(r => `<td>${rk(r)}</td>`).join('')}</tr>`).join('')}
-        </tbody></table></div>${RK_LEGEND}</div>` : ''}
-      <div class="grid2">
-        <div class="card"><h2>직위 구성</h2>${hbars(counts(mem, p => p.pos, POS))}<h3>개인포상 유형</h3>${hbars(CATS.map(c => [c, A.filter(a => a.cat === c).length]).filter(e => e[1])) || '<div class="muted">없음</div>'}</div>
-        <div class="card"><h2>${BASE.getFullYear()}년 인사발령 <small>${mv.length}건</small></h2>
-          ${mv.length ? `<ul class="list">${mv.map(m => `<li><span class="d">${esc(m.date)}</span><span><b>${esc(m.name)}</b> ${esc(moveChange(m))} <span class="tag">${esc(m.kind)}</span></span></li>`).join('')}</ul>` : '<div class="empty">없음</div>'}</div>
-      </div>`;
+        </tbody></table></div>${RK_LEGEND}</details>` : ''}
+      <details class="card team-section"><summary>개인포상 유형 <small>${A.length}건</small></summary>${hbars(CATS.map(c => [c, A.filter(a => a.cat === c).length]).filter(e => e[1])) || '<div class="muted">없음</div>'}</details>`;
   }
   return `<div class="split">
     <div><div class="tablewrap side" style="max-height:740px"><table class="team-picker-table table-fixed"><thead><tr><th>부서</th><th class="num col-short">인원</th><th class="num col-short">포상</th></tr></thead><tbody>
@@ -1014,10 +1115,9 @@ function teamLeaveCard(team){
   const totals = leaveMetrics.map(([key, label]) =>
     [label, rows.length ? leaveDays.format(sum(rows, row => row[key])) + '일' : '—']);
   totals.push(['소진율', leaveSummaryRate(rows)]);
-  return `<div class="card"><h2>${year}년 팀 연차휴가 현황
-    <button class="leave-details" type="button" data-leave-team="${esc(team.k)}">상세 보기 →</button></h2>
-    <dl class="leave-team-stats">${totals.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
-    <p class="note">팀원 ${team.mem.length}명 중 연차 자료 ${rows.length}명</p></div>`;
+  return `<div class="card team-leave-brief"><h2>${year}년 팀 연차 <small>${rows.length}/${team.mem.length}명</small></h2>
+    <dl>${totals.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
+    <button class="leave-details" type="button" data-leave-team="${esc(team.k)}">상세 보기 →</button></div>`;
 }
 
 function personLeaveCard(person){
@@ -1571,6 +1671,7 @@ function render(keep){
   const jumps = st.view === 'all' ? JUMPS : st.view === 'awards' ? AWARD_JUMPS[awardView] : [];
   $('#jump').innerHTML = jumps.map(([id, t]) => `<a href="#${id}">${t}</a>`).join('');
   document.body.classList.toggle('v-award-team', st.view === 'awards' && awardView === 'team');
+  document.body.classList.toggle('v-overview', st.view === 'all');
   document.body.classList.toggle('vpay', st.view === 'pay');
   document.body.classList.toggle('vleave', st.view === 'leave');
   document.body.classList.toggle('vpromotion', st.view === 'promotion');
@@ -1695,7 +1796,7 @@ document.addEventListener('click', e => {
     Object.assign(leave, {year:leaveYears[0], company:'', team:teamLeave.dataset.leaveTeam, leaveQuery:'', activeOnly:true});
     st.view = 'leave'; render(); window.scrollTo(0, 0); $('#leaveTitle')?.focus(); saveHist(); return;
   }
-  const t = e.target.closest('[data-team]'); if (t){ st.team = t.dataset.team; render(); toDetail(); saveHist(); return; }
+  const t = e.target.closest('[data-team]'); if (t){ st.view = 'team'; st.team = t.dataset.team; render(); toDetail(); saveHist(); return; }
   const p = e.target.closest('[data-person]'); if (p && P[p.dataset.person]){ const inList = !!p.closest('.plist'); st.person = p.dataset.person; st.view = 'person'; if (!inList) st.pq = ''; render(); toDetail(); saveHist(); }
 });
 $('#fCorp').onchange = e => { st.corp = e.target.value; render(); };
