@@ -650,8 +650,8 @@ function viewAll(){
 
   <div class="sec" id="s-list">직원 명단 <small>${rows.length}명 · 행 클릭 시 개인별 보기</small></div>
   <div class="card"><h2><span></span><input type="search" id="q" placeholder="성명·부서·직위 검색" value="${esc(st.q)}" style="width:220px"></h2>
-    <div class="tablewrap"><table class="roster-table table-fixed"><thead><tr>${th('name','성명','col-name')}${st.corp ? '' : th('corp','법인')}${th('team','부서')}${th('pos','직위')}${th('role','직책')}${th('hire','입사일','col-date')}${th('tenure','근속','num col-name')}</tr></thead><tbody>
-    ${rows.map(p => `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td>${st.corp ? '' : `<td>${esc(p.corp)}</td>`}<td>${esc(p.team)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td></tr>`).join('') || `<tr><td colspan="${st.corp ? 6 : 7}" class="empty">없음</td></tr>`}
+    <div class="tablewrap"><table class="roster-table table-fixed"><thead><tr>${th('name','성명','col-name')}${st.corp ? '' : th('corp','법인')}${th('team','부서')}${th('pos','직위')}${th('role','직책')}${th('hire','입사일','col-date')}${th('tenure','근속','num col-name')}${PAY ? th('pay','2026 급여','num col-amount') : ''}</tr></thead><tbody>
+    ${rows.map(p => `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td>${st.corp ? '' : `<td>${esc(p.corp)}</td>`}<td>${esc(p.team)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td>${PAY ? `<td class="num">${won(p.pay)}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${(st.corp ? 6 : 7) + Number(Boolean(PAY))}" class="empty">없음</td></tr>`}
     </tbody></table></div></div> `;
 }
 
