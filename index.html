@@ -204,8 +204,9 @@ body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:non
   .split .tablewrap.side{max-height:212px!important}  /* 휴대폰: 부서·직원 목록은 3개 정도만 보이고 목록 안에서 스크롤 */
 }
 .phone{white-space:nowrap;font-variant-numeric:tabular-nums}
-.contact-table{--table-min:32rem}
-.contact-table.with-vehicle{--table-min:40rem}
+.contact-table{--table-min:53rem}
+.contact-table th.col-age{width:3.25rem}
+.contact-table th.col-vehicle{width:11rem}
 .contact-tools{margin-bottom:12px}
 .contact-tools input{min-width:12rem}
 .contact-tools button{margin-left:auto}
@@ -270,8 +271,8 @@ body.vcontacts .filters{display:none}
 function boot(D){
 const BASE = new Date(D.base);
 const POS = ['부장','차장','과장','대리','주임','사원','인턴'];
-const CATS = ['연간평가','하반기평가','신규영업','신인상','봉사상','장기근속','만다라트','다이어리','개인목표','팀장포상','기타'];
-const CCOL = {'연간평가':'#1f4e79','하반기평가':'#4f81bd','신규영업':'#2e7d6b','신인상':'#c27c0e','봉사상':'#8e5ea2','장기근속':'#6b7a3a','만다라트':'#b5534b','다이어리':'#5d6d7e','개인목표':'#2a9d8f','팀장포상':'#344e6e','기타':'#9aa3ab'};
+const CATS = ['연간평가','하반기평가','신규영업','신인상','봉사상','장기근속','만다라트·다이어리','개인목표','팀장포상','기타'];
+const CCOL = {'연간평가':'#1f4e79','하반기평가':'#4f81bd','신규영업':'#2e7d6b','신인상':'#c27c0e','봉사상':'#8e5ea2','장기근속':'#6b7a3a','만다라트·다이어리':'#5d6d7e','개인목표':'#2a9d8f','팀장포상':'#344e6e','기타':'#9aa3ab'};
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const won = n => n ? Math.round(n).toLocaleString('ko-KR') : '-';
@@ -293,6 +294,8 @@ const TEAMMAP = {'전주전북팀':'디오니|전주전북팀','광주전남팀'
 const PAY = D.pay && D.pay.rows ? D.pay : null;
 const visibleMoves = D.moves.filter(move => !/^현황표시: 제외$/m.test(move.note || ''));
 const appointmentMoves = visibleMoves.filter(move => !isLeaveEvent(move.kind) && !move.note?.startsWith('휴직현황 기록\n'));
+const awards = D.awards.map(award => ['만다라트','다이어리'].includes(award.cat) ?
+  {...award, cat:'만다라트·다이어리'} : award);
 D.people.forEach(p => {
   const pk = p.corp === '디오니' ? p.code : p.corp + '|' + p.code;  // 사번은 법인마다 따로 매겨지므로 법인+사번+성명 일치만
   const pr = PAY ? PAY.rows[pk] : null;
@@ -303,19 +306,18 @@ D.people.forEach(p => {
   p.tenure = h ? (BASE - h) / (365.25 * 864e5) : null;
   const b = /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(p.birth);
   if (b){ const bd = new Date(+b[1], +b[2]-1, +b[3]); let a = BASE.getFullYear() - bd.getFullYear(); if (BASE < new Date(BASE.getFullYear(), bd.getMonth(), bd.getDate())) a--; p.age = a; }
-  p.awards = D.awards.filter(a => a.name === p.name).sort((x, y) => y.year - x.year);
+  p.awards = awards.filter(a => a.name === p.name).sort((x, y) => y.year - x.year);
   p.moves = appointmentMoves.filter(m => m.name === p.name).sort((a,b) => b.date.localeCompare(a.date));
   p.appointmentHistory = p.hist.filter(line => !isLeaveEvent(line));
   p.hasRank = p.ranks.some(r => typeof r === 'number');
 });
 const P = {}; D.people.forEach(p => P[p.name] = p);
 const SHOW_CONTACTS = D.people.some(p => typeof p.phone === 'string');
-const SHOW_CONTACT_VEHICLES = D.people.some(p => typeof p.vehicle === 'string');
 const CORPS = [...new Set(D.people.map(p => p.corp))];
 $('#fCorp').innerHTML = '<option value="">전체</option>' + CORPS.map(c => `<option>${esc(c)}</option>`).join('');
 if (D.payMonthly && D.payMonthly.length) $('#navPay').hidden = false;
 $('#src').textContent = `기준일 ${D.base} · ${D.hrSrc ? D.hrSrc + ' · ' : ''}${D.teamSrc} · 재직자 기준 · 내부용`;
-const AYEARS = [...new Set(D.awards.map(a => a.year))].sort((a, b) => b - a);
+const AYEARS = [...new Set(awards.map(a => a.year))].sort((a, b) => b - a);
 $('#fYear').innerHTML = '<option value="">전체</option>' + AYEARS.map(y => `<option>${y}</option>`).join('');
 const moveYear = m => /^\d{4}/.exec(m.date)?.[0] || '';
 const moveYears = [...new Set([String(BASE.getFullYear()), ...appointmentMoves.map(moveYear).filter(Boolean)])].sort().reverse();
@@ -626,7 +628,12 @@ function viewPerson(){
 
 function viewContacts(){
   const {query, company, team} = contactFilters;
-  const companyPeople = D.people.filter(p => !company || p.corp === company);
+  const companyPeople = D.people.filter(p => !company || p.corp === company).map(p => ({
+    corp:p.corp, contactOrder:p.contactOrder, phone:p.phone, vehicle:p.vehicle,
+    name:p.directory?.name ?? p.name, team:p.directory?.team ?? p.team,
+    position:p.directory?.position ?? p.pos, role:p.directory?.role ?? p.role,
+    birth:p.directory?.birth ?? p.birth, age:p.directory?.age ?? p.age, hire:p.directory?.hire ?? p.hire
+  }));
   const teams = [...new Set(companyPeople.map(p => p.team).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
   const term = query.trim().toLocaleLowerCase('ko');
   const digits = /^[\d\s()+-]+$/.test(term) ? term.replace(/\D/g, '') : '';
@@ -647,14 +654,16 @@ function viewContacts(){
         placeholder="이름·부서·전화번호 검색" value="${esc(query)}">
       <button type="button" class="leave-details" data-print-contacts${rows.length ? '' : ' disabled'}>연락처 인쇄</button>
     </div>
-    <div class="tablewrap"><table class="contact-table table-fixed${SHOW_CONTACT_VEHICLES ? ' with-vehicle' : ''}" aria-label="직원 연락처">
-      <thead><tr><th scope="col" class="col-name">성명</th><th scope="col">법인</th><th scope="col">부서</th>
-        <th scope="col" class="col-short">직위</th><th scope="col" class="col-name">직책</th>
-        <th scope="col" class="col-phone">연락처</th>${SHOW_CONTACT_VEHICLES ? '<th scope="col" class="col-detail">차량번호(연식)</th>' : ''}</tr></thead>
-      <tbody>${rows.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.corp)}</td><td>${esc(p.team) || '—'}</td>
-        <td>${esc(p.pos) || '—'}</td><td>${esc(p.role) || '—'}</td><td class="phone">${esc(p.phone) || '—'}</td>
-        ${SHOW_CONTACT_VEHICLES ? `<td class="w">${esc(p.vehicle) || '—'}</td>` : ''}</tr>`).join('') ||
-        `<tr><td colspan="${SHOW_CONTACT_VEHICLES ? 7 : 6}" class="empty">검색 결과가 없습니다.</td></tr>`}</tbody>
+    <div class="tablewrap"><table class="contact-table table-fixed" aria-label="직원 연락처">
+      <thead><tr><th scope="col">부 서</th><th scope="col" class="col-short">직 위</th><th scope="col" class="col-short">직 책</th>
+        <th scope="col" class="col-name">성 명</th><th scope="col" class="col-date">생년월일</th><th scope="col" class="col-age">나이</th>
+        <th scope="col" class="col-date">입 사 일</th><th scope="col" class="col-phone">연락처</th><th scope="col" class="col-vehicle">차량번호(연식)</th>
+      </tr></thead>
+      <tbody>${rows.map(p => `<tr>
+        <td>${esc(p.team) || '—'}</td><td>${esc(p.position) || '—'}</td><td>${esc(p.role) || '—'}</td><td>${esc(p.name)}</td>
+        <td class="num">${esc(p.birth) || '—'}</td><td class="num">${esc(p.age) || '—'}</td><td class="num">${esc(p.hire) || '—'}</td>
+        <td class="phone">${esc(p.phone) || '—'}</td><td>${esc(p.vehicle) || '—'}</td>
+      </tr>`).join('') || '<tr><td colspan="9" class="empty">검색 결과가 없습니다.</td></tr>'}</tbody>
     </table></div>
   </section>`;
 }
