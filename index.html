@@ -11,7 +11,7 @@
   --r1:#1f4e79; --r2:#6f97bf; --r3:#dbe5ef;
 }
 *{box-sizing:border-box}
-body.locked header,body.locked main{display:none}
+body.locked header,body.locked .filters,body.locked main{display:none}
 #gate{min-height:80vh;display:flex;align-items:center;justify-content:center;padding:24px}
 #gate[hidden]{display:none}
 #gform{width:100%;max-width:320px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:24px}
@@ -24,10 +24,9 @@ body.locked header,body.locked main{display:none}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--text);font-family:"Pretendard","Malgun Gothic","맑은 고딕",system-ui,sans-serif;font-size:14px;line-height:1.5}
 header{background:var(--panel);border-bottom:1px solid var(--line);padding:16px 24px 0;position:sticky;top:0;z-index:5}
-.top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
 h1{font-size:20px;margin:0}
 .src{color:var(--mute);font-size:12px;margin-top:2px}
-.filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.filters{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;max-width:1280px;margin:0 auto;padding:12px 24px 0}
 .filters label{font-size:13px;color:var(--sub);display:flex;align-items:center;gap:6px}
 select,input[type=search]{font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--text)}
 nav{display:flex;gap:4px;margin-top:12px;align-items:center;flex-wrap:wrap}
@@ -153,8 +152,7 @@ td.w .chip,td.w .tag,td.aw .chip{max-width:100%;white-space:normal}
 .list li .d{color:var(--sub);min-width:84px;font-variant-numeric:tabular-nums}
 .list li .a{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
 .note{font-size:12px;color:var(--mute);margin-top:8px}
-body.vpay .filters{visibility:hidden}
-body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:none}
+body.vpay .filters,body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:none}
 .promotion-state{font-size:12px}
 .promotion-state.eligible{color:var(--accent);font-weight:600}
 .promotion-leave-period{display:block;margin-top:3px;color:#874716;font-size:11px;font-weight:500}
@@ -197,7 +195,7 @@ body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:non
 .ptools label{display:flex;align-items:center;gap:6px}
 @media (max-width:900px){
   .kpis,.leave-kpis,.leave-kpis.with-allowance{grid-template-columns:repeat(2,1fr)} .grid2,.split{grid-template-columns:1fr}
-  header,main{padding-left:16px;padding-right:16px}
+  header,.filters,main{padding-left:16px;padding-right:16px}
   header{position:static} nav .jump{display:none}
   .plist{max-height:135px}
   .leave-usage-panel{scroll-margin-top:12px}
@@ -263,16 +261,8 @@ body.v-award-team #fYearLabel{display:none}
   <div id="gmsg"></div>
 </form></div>
 <header>
-  <div class="top">
-    <div>
-      <h1>2026 인사·포상 종합현황</h1>
-      <div class="src" id="src"></div>
-    </div>
-    <div class="filters">
-      <label>법인 <select id="fCorp"><option value="">전체</option><option>디오니</option><option>디오니엘앤비</option></select></label>
-      <label id="fYearLabel">개인포상 연도 <select id="fYear"></select></label>
-    </div>
-  </div>
+  <h1>2026 인사·포상 종합현황</h1>
+  <div class="src" id="src"></div>
   <nav>
     <button data-v="all" class="on">종합</button>
     <button data-v="team">팀별</button>
@@ -286,6 +276,10 @@ body.v-award-team #fYearLabel{display:none}
     <span class="jump" id="jump"></span>
   </nav>
 </header>
+<div class="filters" role="group" aria-label="조회 조건">
+  <label>법인 <select id="fCorp"><option value="">전체</option><option>디오니</option><option>디오니엘앤비</option></select></label>
+  <label id="fYearLabel">개인포상 연도 <select id="fYear"></select></label>
+</div>
 <main id="app"></main>
 
 <script>
