@@ -214,6 +214,8 @@ body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:non
 .contact-table th.col-phone{width:12%}
 .contact-table th.col-vehicle{width:28%}
 .contact-table .col-vehicle{padding-inline:20px}
+.contact-table .contact-company-row td{padding:6px 12px;border-top:2px solid var(--accent);background:var(--accent-bg);color:var(--accent);font-weight:700;text-align:left}
+.contact-table .contact-dept-start td{border-top:2px solid #a7b5c4}
 .contact-tools{margin-bottom:12px}
 .contact-tools input{min-width:12rem}
 .contact-tools button{margin-left:auto}
@@ -247,6 +249,7 @@ body.v-award-team #fYearLabel{display:none}
   .contact-table th{position:static}
   .contact-table .col-vehicle{padding-inline:12px}
   .contact-table tr{break-inside:avoid}
+  .contact-table .contact-company-row{break-after:avoid}
 }
 </style>
 </head>
@@ -697,11 +700,17 @@ function viewContacts(){
         <th scope="col" class="col-name">성 명</th><th scope="col" class="col-date">생년월일</th><th scope="col" class="col-age">나이</th>
         <th scope="col" class="col-date">입 사 일</th><th scope="col" class="col-phone">연락처</th><th scope="col" class="col-vehicle">차량번호(연식)</th>
       </tr></thead>
-      <tbody>${rows.map(p => `<tr>
+      <tbody>${rows.map((p, index) => {
+        const previous = rows[index - 1];
+        const companyStart = !company && (!previous || p.corp !== previous.corp);
+        const departmentStart = !team && previous && previous.corp === p.corp && previous.team !== p.team;
+        return `${companyStart ? `<tr class="contact-company-row"><td colspan="9">${esc(p.corp) || '법인 미지정'}</td></tr>` : ''}
+      <tr${departmentStart ? ' class="contact-dept-start"' : ''}>
         <td class="col-dept">${esc(p.team) || '—'}</td><td>${esc(p.position) || '—'}</td><td>${esc(p.role) || '—'}</td><td>${esc(p.name)}</td>
         <td class="num">${esc(p.birth) || '—'}</td><td class="num">${esc(p.age) || '—'}</td><td class="num">${esc(p.hire) || '—'}</td>
         <td class="phone">${esc(p.phone) || '—'}</td><td class="col-vehicle">${esc(p.vehicle) || '—'}</td>
-      </tr>`).join('') || '<tr><td colspan="9" class="empty">검색 결과가 없습니다.</td></tr>'}</tbody>
+      </tr>`;
+      }).join('') || '<tr><td colspan="9" class="empty">검색 결과가 없습니다.</td></tr>'}</tbody>
     </table></div>
   </section>`;
 }
