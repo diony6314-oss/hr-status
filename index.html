@@ -1165,7 +1165,7 @@ function collapseLeaveUsage(panel){
 
 /* ---------- 인사발령 대상자: 직급 승진 기본자격 ---------- */
 const PROMOTION_RULES = new Map([['사원',['대리',2]],['대리',['과장',5]],['과장',['차장',5]],['차장',['부장',3]]]);
-const PROMOTION_STATUS = {eligible:'심사 가능',waiting:'기준 연수 미달',review:'발령일 확인 필요',excluded:'승진 대상 제외',noRule:'별도 기준'};
+const PROMOTION_STATUS = {eligible:'심사 가능',waiting:'기준 연수 미달',excluded:'승진 대상 제외',noRule:'별도 기준'};
 const promotionFilter = {status:'eligible', company:'', query:''};
 const promotionDate = String(D.base ?? '');
 const promotionYear = promotionDate.slice(0, 4);
@@ -1463,7 +1463,7 @@ function viewPromotion(){
   const candidates = D.people.filter(p => !p.hist.some(line => promotionReviewExclusion.exec(line)?.[1] === promotionYear) &&
     (!company || p.corp === company) &&
     (!query || `${p.name} ${p.team}`.includes(query))).map(promotionAssessment)
-    .filter(row => !row.onLeave);
+    .filter(row => !row.onLeave && row.status !== 'review');
   const stats = group(candidates, row => row.status);
   const option = (value, label, selected) => `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(label)}</option>`;
   const result = (status ? stats.get(status) || [] : candidates)
