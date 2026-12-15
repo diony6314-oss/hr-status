@@ -474,6 +474,35 @@ function staffingAccounting(asOf){
   return results;
 }
 
+function staffingLeaveSpans(records){
+  const day = 86400000;
+  const periods = records.flatMap(({move,start,end,returned,quit}) => {
+    const from = promotionFullDate(start)?.start;
+    if (!from) return [];
+    const plannedEnd = promotionFullDate(end)?.end;
+    const returnDate = promotionFullDate(returned)?.start;
+    const quitDate = promotionFullDate(quit)?.start;
+    const before = date => new Date(Date.parse(date) - day).toISOString().slice(0,10);
+    const quitEnd = quitDate && before(quitDate);
+    const last = [plannedEnd,returnDate && before(returnDate),quitEnd].filter(Boolean).sort()[0];
+    if (last && last < from) return [];
+    return [{move,start:from,end:last,returned:returnDate,quit:quitEnd && last === quitEnd ? quitDate : ''}];
+  }).sort((a,b) => a.start.localeCompare(b.start));
+  const spans = [];
+  for (const period of periods){
+    const previous = spans.at(-1);
+    const adjacent = previous?.end && Date.parse(period.start) <= Date.parse(previous.end) + day;
+    if (!previous || (!adjacent && previous.start !== period.start)){
+      spans.push(period);
+      continue;
+    }
+    if (!previous.end || (period.end && period.end >= previous.end) || (adjacent && !period.end && period.start > previous.start)){
+      Object.assign(previous,{end:period.end,returned:period.returned,quit:period.quit});
+    }
+  }
+  return spans;
+}
+
 function viewStaffingOverview(){
   const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const sourceDate = promotionFullDate(D.base)?.start;
@@ -517,12 +546,15 @@ function viewStaffingOverview(){
       if (event.date <= summary.asOf) addEvent(event.type,event.date,{...event,corp:company});
     }
   }
-  for (const record of absenceRecords){
-    if (longLeave(record)){
-      addEvent('휴직·휴가',record.start,record.move);
-      addEvent('복직',record.returned,record.move);
-      if (!record.returned && record.end > asOf && (!record.quit || record.end < record.quit)) addEvent('휴직 종료 예정',record.end,record.move);
+  const leaveByEmployee = group(absenceRecords.filter(longLeave), ({move}) => promotionPersonKey(move.corp,move.name));
+  for (const records of leaveByEmployee.values()){
+    for (const span of staffingLeaveSpans(records)){
+      addEvent('휴직·휴가',span.start,span.move);
+      addEvent('복직',span.returned,span.move);
+      if (!span.returned && !span.quit && span.end > asOf) addEvent('휴직 종료 예정',span.end,span.move);
     }
+  }
+  for (const record of absenceRecords){
     addEvent(record.quit > asOf ? '퇴사 예정' : '퇴사',record.quit,record.move);
   }
   for (const move of visibleMoves){
