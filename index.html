@@ -318,6 +318,7 @@ const sum = (a, f) => a.reduce((s, x) => s + (f(x) || 0), 0);
 const avg = (a, f) => { const v = a.map(f).filter(x => x != null && !isNaN(x)); return v.length ? sum(v, x => x) / v.length : null; };
 const corpShort = c => c.replace(/^디오니(?=.)/, '');
 const isLeaveEvent = value => /휴직|복직|출산(?:전후)?휴가/.test(String(value ?? '').replace(/\s/g, ''));
+const staffingPlanType = value => /^(입사|퇴사|퇴직|휴직|육아휴직|복직|출산휴가)예정$/.exec(String(value ?? '').replace(/\s/g,''))?.[1];
 const promotionReviewExclusion = /^승진 심사 제외: (\d{4})$/;
 const moveChange = move => [move.before, move.after]
   .map(value => String(value ?? '').trim()).filter(value => value && !/^[-–—]+$/.test(value)).join(' → ');
@@ -329,7 +330,7 @@ const TEAMMAP = {'전주전북팀':'디오니|전주전북팀','광주전남팀'
 /* 급여(sERP): D.pay = {lastLabel, rows:{사번:{y2025,y2026,m2026,last}}} — 없으면 급여 표시 안 함 */
 const PAY = D.pay && D.pay.rows ? D.pay : null;
 const visibleMoves = D.moves.filter(move => !/^현황표시: 제외$/m.test(move.note || ''));
-const appointmentMoves = visibleMoves.filter(move => !isLeaveEvent(move.kind) && !move.note?.startsWith('휴직현황 기록\n'));
+const appointmentMoves = visibleMoves.filter(move => !isLeaveEvent(move.kind) && !staffingPlanType(move.kind) && !move.note?.startsWith('휴직현황 기록\n'));
 const awards = D.awards.map(award => ['만다라트','다이어리'].includes(award.cat) ?
   {...award, cat:'만다라트·다이어리'} : award);
 D.people.forEach(p => {
@@ -500,8 +501,8 @@ function viewStaffingOverview(){
   }
   for (const move of visibleMoves){
     if (move.note?.startsWith('휴직현황 기록\n')) continue;
-    const planned = /^(입사|퇴사|퇴직|휴직|육아휴직|복직|출산휴가)\s*예정$/.exec(move.kind);
-    if (planned && promotionFullDate(move.date)?.start > asOf) addEvent(`${planned[1]} 예정`,move.date,move);
+    const planned = staffingPlanType(move.kind);
+    if (planned && promotionFullDate(move.date)?.start > asOf) addEvent(`${planned} 예정`,move.date,move);
     const future = promotionFullDate(move.date)?.start > asOf;
     if (/^(?:입사|신규채용)$/.test(move.kind)) addEvent(future ? '입사 예정' : '입사',move.date,move);
     if (/^(?:퇴사|퇴직)$/.test(move.kind)) addEvent(future ? '퇴사 예정' : '퇴사',move.date,move);
