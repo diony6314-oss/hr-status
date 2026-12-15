@@ -174,12 +174,13 @@ body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:non
 .leave-details:hover{background:var(--line2)}
 .leave-usage-link{border:0;background:transparent;color:var(--accent);cursor:pointer;
   font:inherit;text-decoration:underline;text-underline-offset:3px;padding:2px 5px}
-.leave-usage-dialog{width:min(480px,calc(100% - 28px));max-height:85dvh;padding:16px;
-  border:1px solid var(--line);border-radius:8px;color:var(--text);background:var(--panel)}
-.leave-usage-dialog::backdrop{background:rgb(25 35 45 / 48%)}
-.leave-usage-dialog h2{margin:0;font-size:17px}
-.leave-usage-dialog form{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.leave-usage-dialog .tablewrap{max-height:52dvh}
+.leave-usage-link[aria-expanded=true]{background:var(--accent-bg);border-radius:4px;font-weight:600}
+.leave-usage-panel{scroll-margin-top:135px}
+.leave-usage-panel h2{margin-bottom:6px}
+.leave-usage-meta{margin:0 0 12px;color:var(--sub)}
+.leave-usage-table{--table-min:34rem}
+.leave-usage-table td.usage-reason{white-space:pre-line}
+.leave-usage-table td.usage-deducted{color:#985100;font-weight:600}
 .pbar{display:inline-block;height:8px;background:var(--bar);border-radius:1px;vertical-align:middle}
 .ptools{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:13px;color:var(--sub)}
 .ptools label{display:flex;align-items:center;gap:6px}
@@ -188,6 +189,7 @@ body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:non
   header,main{padding-left:16px;padding-right:16px}
   header{position:static} nav .jump{display:none}
   .plist{max-height:135px}
+  .leave-usage-panel{scroll-margin-top:12px}
   .split .tablewrap.side{max-height:212px!important}  /* 휴대폰: 부서·직원 목록은 3개 정도만 보이고 목록 안에서 스크롤 */
 }
 .phone{white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -195,13 +197,20 @@ body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:non
 .contact-tools{margin-bottom:12px}
 .contact-tools input{min-width:12rem}
 .contact-tools button{margin-left:auto}
-body.vcontacts .filters label:last-child{display:none}
+body.vcontacts .filters{display:none}
 @media print{
   header{position:static} header nav,.filters{display:none} body{background:#fff} .tablewrap,.plist{max-height:none;overflow:visible}
   .card,.kpi{break-inside:avoid}
   table{min-width:0}
   .table-fixed{table-layout:auto}
-  .leave-usage-dialog{display:none}
+  body.print-leave-usage header,
+  body.print-leave-usage #app :not(:has(#leaveUsagePanel)):not(#leaveUsagePanel):not(#leaveUsagePanel *),
+  body.print-leave-usage .usage-print{display:none}
+  body.print-leave-usage #app{max-width:none;padding:0}
+  body.print-leave-usage #app .split{display:block}
+  #leaveUsagePanel{break-inside:auto}
+  #leaveUsagePanel th{position:static}
+  #leaveUsagePanel tr{break-inside:avoid}
   body.vcontacts header,body.vcontacts .contact-tools{display:none}
   body.vcontacts main{max-width:none;padding:0}
   .contact-card{break-inside:auto;border:0;padding:0}
@@ -244,11 +253,6 @@ body.vcontacts .filters label:last-child{display:none}
   </nav>
 </header>
 <main id="app"></main>
-<dialog id="leaveUsageDialog" class="leave-usage-dialog" aria-labelledby="leaveUsageTitle">
-  <form method="dialog"><h2 id="leaveUsageTitle">연차 사용내역</h2>
-    <button class="leave-details" type="submit" autofocus>닫기</button></form>
-  <div id="leaveUsageBody"></div>
-</dialog>
 
 <script>
 function boot(D){
@@ -301,7 +305,7 @@ const moveYears = [...new Set([String(BASE.getFullYear()), ...visibleMoves.map(m
 
 const st = {view:'all', corp:'', year:'', team:null, person:null, q:'', pq:'', mq:'', moveYear:String(BASE.getFullYear()), aq:'', sort:{k:'team', d:1}, asort:{k:'year', d:-1}, pcorp:'', pyear:'', pexec:false, pteam:'', pf:null, paySort:new Map()};
 const people = () => D.people.filter(p => !st.corp || p.corp === st.corp);
-let contactQuery = '';
+const contactFilters = {query:'', company:'', team:''};
 const yOk = a => !st.year || a.year == st.year;
 const awOf = ps => ps.flatMap(p => p.awards.filter(yOk));
 const teamOk = () => !st.corp || st.corp === '디오니';   // 2026 팀포상(카드)은 디오니 영업 3개 팀
@@ -604,17 +608,25 @@ function viewPerson(){
 }
 
 function viewContacts(){
-  const query = contactQuery.trim().toLocaleLowerCase('ko');
-  const rows = people().filter(p =>
-    [p.name, p.team].some(value => String(value ?? '').toLocaleLowerCase('ko').includes(query))
+  const {query, company, team} = contactFilters;
+  const companyPeople = D.people.filter(p => !company || p.corp === company);
+  const teams = [...new Set(companyPeople.map(p => p.team).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
+  const term = query.trim().toLocaleLowerCase('ko');
+  const digits = /^[\d\s()+-]+$/.test(term) ? term.replace(/\D/g, '') : '';
+  const rows = companyPeople.filter(p => (!team || p.team === team) &&
+    ([p.name, p.team, p.corp].some(value => String(value ?? '').toLocaleLowerCase('ko').includes(term)) ||
+     (digits && String(p.phone ?? '').replace(/\D/g, '').includes(digits)))
   ).sort((a, b) => a.corp.localeCompare(b.corp, 'ko') ||
     a.team.localeCompare(b.team, 'ko') || a.name.localeCompare(b.name, 'ko'));
+  const options = (values, selected) => values.map(value => `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(value)}</option>`).join('');
 
   return `<section class="card contact-card">
     <h2>직원 연락처 <small>${rows.length}명</small></h2>
     <div class="ptools contact-tools">
-      <input type="search" id="contactQuery" aria-label="연락처 이름·부서 검색"
-        placeholder="이름·부서 검색" value="${esc(contactQuery)}">
+      <label>법인 <select id="contactCompany"><option value="">전체 법인</option>${options(CORPS, company)}</select></label>
+      <label>부서 <select id="contactTeam"><option value="">전체 부서</option>${options(teams, team)}</select></label>
+      <input type="search" id="contactQuery" aria-label="연락처 이름·부서·전화번호 검색"
+        placeholder="이름·부서·전화번호 검색" value="${esc(query)}">
       <button type="button" class="leave-details" data-print-contacts${rows.length ? '' : ' disabled'}>연락처 인쇄</button>
     </div>
     <div class="tablewrap"><table class="contact-table table-fixed" aria-label="직원 연락처">
@@ -854,6 +866,7 @@ const leaveMetrics = [['granted','부여 일수'],['used','사용 일수'],['rem
 const leaveData = D.leave;
 const leaveRecords = leaveData?.records;
 const leaveRecordIndexes = new Map(Array.isArray(leaveRecords) ? leaveRecords.map((row, index) => [row, index]) : []);
+let selectedLeaveUsage = null;
 const leaveValid = Array.isArray(leaveRecords) && leaveRecords.every(row =>
   typeof row?.year === 'string' && /^\d{4}$/.test(row.year) &&
   typeof row.company === 'string' && typeof row.name === 'string' &&
@@ -918,6 +931,7 @@ const leaveHeaders = () => leaveMetrics.map(([, label]) => `<th scope="col" clas
   '<th scope="col" class="num">소진율</th>';
 const leaveCells = row => leaveMetrics.map(([key]) => `<td class="num">${key === 'used' ?
   `<button type="button" class="leave-usage-link" data-leave-usage="${leaveRecordIndexes.get(row)}"
+    aria-controls="leaveUsagePanel" aria-expanded="${selectedLeaveUsage === row}"
     aria-label="${esc(row.name)} ${row.year}년 연차 사용내역">${leaveDays.format(row.used)}</button>` :
   leaveDays.format(row[key])}</td>`).join('') +
   `<td class="num">${leaveRate(row.granted, row.used, row.paid)}</td>`;
@@ -942,7 +956,8 @@ function personLeaveCard(person){
     ${rows.length ? `<div class="tablewrap"><table class="person-leave-table table-fixed" aria-label="개인 연도별 연차휴가 현황"><thead><tr>
       <th scope="col">연도</th>${leaveHeaders()}</tr></thead><tbody>
       ${rows.map(row => `<tr><td>${row.year}년</td>${leaveCells(row)}</tr>`).join('')}
-    </tbody></table></div>` : '<p class="empty">이 직원과 일치하는 연차 기록이 없습니다.</p>'}</div>`;
+    </tbody></table></div>` : '<p class="empty">이 직원과 일치하는 연차 기록이 없습니다.</p>'}</div>
+    ${rows.length ? leaveUsagePanel(rows) : ''}`;
 }
 
 function viewLeave(){
@@ -1015,7 +1030,7 @@ function viewLeave(){
     ${showAllowance ? `<p class="note">연차수당 예상액${allowanceMonths.length ? ' · 급여 기준 ' + allowanceMonths.join(' / ') : ''}.
       잔여 연차 최대 5일 × 8시간 × (기본급 + 직책수당 + 근속수당) ÷ 209시간.
       팀장·매니저·본부장·실장 제외. 입사 1년 미만은 1년 도래월에 별도 정산합니다.</p>` : ''}
-  </section>`;
+  </section>${rows.length ? leaveUsagePanel(rows) : ''}`;
 }
 
 function bindLeaveControls(){
@@ -1032,20 +1047,34 @@ function bindLeaveControls(){
   };
 }
 
-function showLeaveUsage(row){
-  const dialog = $('#leaveUsageDialog');
+function leaveUsagePanel(rows){
+  return `<section id="leaveUsagePanel" class="card leave-usage-panel" aria-labelledby="leaveUsageTitle" tabindex="-1">
+    ${leaveUsageContent(rows.includes(selectedLeaveUsage) ? selectedLeaveUsage : null)}</section>`;
+}
+
+function leaveUsageContent(row){
+  if (!row) return '<h2 id="leaveUsageTitle">연차·휴가 사용내역</h2><p class="leave-usage-meta">위 표에서 직원의 사용 일수를 누르면 세부 내역이 표시됩니다.</p>';
   const entries = row.usage;
   const total = Array.isArray(entries) ? sum(entries, entry => entry[1]) : 0;
-  $('#leaveUsageTitle').textContent = `${row.name} · ${row.year}년 연차 사용내역`;
-  $('#leaveUsageBody').innerHTML = `<p>${esc(row.company)} · 사용 일수 <b>${leaveDays.format(row.used)}일</b></p>` +
-    (!Array.isArray(entries) ? '<p class="empty">연결된 날짜별 내역이 없습니다.</p>' :
-    !entries.length ? '<p class="empty">연차 차감 기록이 없습니다.</p>' :
-    `<div class="tablewrap"><table><thead><tr><th scope="col">사용일</th><th scope="col" class="num">사용 일수</th></tr></thead>
-      <tbody>${entries.map(([day, days]) => `<tr><td>${esc(day)}</td><td class="num">${leaveDays.format(days)}일</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td>날짜별 합계</td><td class="num">${leaveDays.format(total)}일</td></tr></tfoot></table></div>`) +
+  const periods = row.usagePeriods || entries?.map(([day, days]) =>
+    [day, day, days === 0.5 ? '반차' : '연차', days, true]);
+  const ordered = [...(periods || [])].sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+  const usageLabel = (kind, days) => kind.includes('반차') && days === 0.5 ? '4시간' : leaveDays.format(days) + '일';
+  return `<h2 id="leaveUsageTitle">${esc(row.name)} · ${row.year}년 연차·휴가 사용내역
+      <button type="button" class="leave-details usage-print" data-print-leave-usage>이 내역 인쇄</button></h2>
+    <p class="leave-usage-meta">${esc(row.company)}${row.dept ? ' · ' + esc(row.dept) : ''} · 현황 사용 일수 <b>${leaveDays.format(row.used)}일</b></p>` +
+    (!periods ? '<p class="empty">연결된 날짜별 내역이 없습니다.</p>' :
+    !ordered.length ? '<p class="empty">등록된 사용내역이 없습니다.</p>' :
+    `<div class="tablewrap"><table class="leave-usage-table table-fixed"><thead><tr>
+      <th scope="col" class="col-date">휴가 시작일</th><th scope="col" class="col-date">휴가 종료일</th>
+      <th scope="col" class="col-kind">휴가 구분</th><th scope="col" class="col-name">사용 일수</th><th scope="col">사유</th>
+      </tr></thead><tbody>${ordered.map(([start, end, kind, days, deducted, reason]) =>
+        `<tr><td>${esc(start)}</td><td>${esc(end)}</td><td>${esc(kind)}</td>
+         <td class="num${deducted ? ' usage-deducted' : ''}">${usageLabel(kind, days)}</td>
+         <td class="usage-reason">${esc(reason) || '—'}</td></tr>`).join('')}
+      </tbody><tfoot><tr><td colspan="3">연차 차감 합계</td><td class="num">${leaveDays.format(total)}일</td><td></td></tr></tfoot></table></div>`) +
     (Array.isArray(entries) && Math.abs(total - row.used) > 0.0001 ?
-      `<p class="note">현황 사용 일수(${leaveDays.format(row.used)}일)와 날짜별 합계(${leaveDays.format(total)}일)가 다릅니다.</p>` : '');
-  dialog.showModal();
+      `<p class="note">현황 사용 일수(${leaveDays.format(row.used)}일)와 날짜별 차감 합계(${leaveDays.format(total)}일)가 다릅니다.</p>` : '');
 }
 
 /* ---------- 인사발령 대상자: 직급 승진 기본자격 ---------- */
@@ -1380,12 +1409,19 @@ function render(keep){
   if (st.view === 'leave') bindLeaveControls();
   if (st.view === 'promotion') bindPromotionControls();
   if (st.view === 'absence') bindAbsenceControls();
-  if (st.view === 'contacts') $('#contactQuery').oninput = e => {
-    contactQuery = e.target.value;
-    const y = window.scrollY;
-    render(e.target);
-    window.scrollTo(0, y);
-  };
+  if (st.view === 'contacts'){
+    $('#contactCompany').onchange = e => keepScroll(() => {
+      contactFilters.company = e.target.value;
+      contactFilters.team = '';
+    });
+    $('#contactTeam').onchange = e => keepScroll(() => contactFilters.team = e.target.value);
+    $('#contactQuery').oninput = e => {
+      contactFilters.query = e.target.value;
+      const y = window.scrollY;
+      render(e.target);
+      window.scrollTo(0, y);
+    };
+  }
   const my = $('#moveYear'); if (my) my.onchange = e => keepScroll(() => st.moveYear = e.target.value);
   const pc = $('#pCorp'); if (pc) pc.onchange = e => keepScroll(() => st.pcorp = e.target.value);
   const py = $('#pYear'); if (py) py.onchange = e => keepScroll(() => st.pyear = e.target.value);
@@ -1403,6 +1439,12 @@ function keepScroll(fn){ const y = window.scrollY; fn(); render(); window.scroll
 document.addEventListener('click', e => {
   if (e.target.closest('#jump a')) return;
   if (e.target.closest('[data-print-contacts]')){ window.print(); return; }
+  if (e.target.closest('[data-print-leave-usage]')){
+    document.body.classList.add('print-leave-usage');
+    window.addEventListener('afterprint', () => document.body.classList.remove('print-leave-usage'), {once:true});
+    window.print();
+    return;
+  }
   const nav = e.target.closest('nav button'); if (nav){ st.view = nav.dataset.v; if (st.view === 'leave') leave.team = '';
     if (st.view === 'absence') absenceFilter.query = '';
     render(); window.scrollTo(0, 0); saveHist(); return; }
@@ -1431,7 +1473,15 @@ document.addEventListener('click', e => {
   const usage = e.target.closest('[data-leave-usage]');
   if (usage){
     const row = leaveRecords?.[Number(usage.dataset.leaveUsage)];
-    if (row) showLeaveUsage(row);
+    const panel = $('#leaveUsagePanel');
+    if (!row || !panel) return;
+    selectedLeaveUsage = row;
+    document.querySelectorAll('[data-leave-usage]').forEach(button => {
+      button.setAttribute('aria-expanded', String(button === usage));
+    });
+    panel.innerHTML = leaveUsageContent(row);
+    panel.focus({preventScroll:true});
+    panel.scrollIntoView({block:'start'});
     return;
   }
   const teamLeave = e.target.closest('[data-leave-team]');
