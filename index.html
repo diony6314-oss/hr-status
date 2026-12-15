@@ -85,15 +85,14 @@ tr.sel td{background:var(--accent-bg)}
 tfoot td{font-weight:700;background:#fafbfc}
 td{overflow-wrap:anywhere;word-break:keep-all}
 td.num,td.phone{white-space:nowrap}
-td.w,td.aw{white-space:normal}
-td.aw .chip,td.w .tag,td.aw .tag{max-width:100%;white-space:normal}
+td.w,td.aw{text-align:left;white-space:normal}
+td.w .chip,td.w .tag,td.aw .chip{max-width:100%;white-space:normal}
 .tablewrap{max-width:100%;max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:4px}
 .overview-ranks{--table-min:19rem}
 .team-budget-table{--table-min:23rem}
 .team-spend-table{--table-min:29rem}
 .team-award-table,.roster-table,.person-pay-list{--table-min:51rem}
 .move-table,.team-member-table{--table-min:42rem}
-.team-member-table td.team-member-note{text-align:left}
 .award-history-table{--table-min:38rem}
 .team-picker-table{--table-min:0}
 .person-pay-table{--table-min:39rem}
@@ -151,6 +150,7 @@ body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:non
 .promotion-state{font-size:12px}
 .promotion-state.eligible{color:var(--accent);font-weight:600}
 .promotion-leave-period{display:block;margin-top:3px;color:#874716;font-size:11px;font-weight:500}
+.promotion-start-source{display:block}
 .promotion-state button.tag{cursor:pointer;margin-top:4px}
 .absence-kind.parental{background:#e6effc;color:#214c87}
 .absence-kind.maternity{background:#f7e8f0;color:#80375d}
@@ -480,7 +480,7 @@ function viewAll(){
   <div class="sec" id="s-awlist">개인 포상 전체 내역 <small>${arows.length}건 · ${ylabel()}</small></div>
   <div class="card"><h2><span></span><input type="search" id="aq" placeholder="성명·부서·포상명 검색" value="${esc(st.aq)}" style="width:220px"></h2>
     <div class="tablewrap"><table class="award-history-table table-fixed"><thead><tr>${ath('year','연도','col-short')}${ath('name','성명','col-name')}${ath('team','부서')}${ath('cat','유형','col-kind')}${ath('award','포상내역','col-detail')}${ath('amount','포상금','num col-amount')}</tr></thead><tbody>
-    ${arows.map(a => `<tr class="click" data-person="${esc(a.name)}"><td>${a.year}</td><td>${esc(a.name)}</td><td>${esc(P[a.name].team)}</td><td>${esc(a.cat)}</td><td>${chip(a)}</td><td class="num">${won(a.amount)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">내역 없음</td></tr>'}
+    ${arows.map(a => `<tr class="click" data-person="${esc(a.name)}"><td>${a.year}</td><td>${esc(a.name)}</td><td>${esc(P[a.name].team)}</td><td>${esc(a.cat)}</td><td class="w">${chip(a)}</td><td class="num">${won(a.amount)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">내역 없음</td></tr>'}
     </tbody></table></div>
     <div class="note">${AMT_NOTE}. 2017~2022년은 워크샵 명단의 연도별 이력 기준(금액 없음).</div>${CAT_LEGEND()}</div>`;
 }
@@ -509,8 +509,8 @@ function viewTeam(){
     ]) + teamLeaveCard(T) + `<div class="card"><h2>${esc(T.team)} 구성원 · 개인포상 <small>${ylabel()}</small></h2>
       <div class="tablewrap" style="max-height:none"><table class="team-member-table table-fixed"><thead><tr><th class="col-name">성명</th><th class="col-short">직위</th><th class="col-short">직책</th><th class="col-date">입사일</th><th class="num col-name">근속</th><th>최근 발령</th><th class="col-detail">포상내역</th><th class="num col-amount">포상금</th></tr></thead><tbody>
       ${mem.map(p => { const l = p.awards.filter(yOk);
-        return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="muted w team-member-note">${esc(displayHistory(p.hist.at(-1) || ''))}</td>
-        <td class="w aw team-member-note">${l.length ? [...group(l, a => a.year)].map(([y, g]) => `<div><span class="muted">${y}</span> ${g.map(chip).join('')}</div>`).join('') : '<span class="muted">-</span>'}</td><td class="num">${won(sum(l, a => a.amount))}</td></tr>`; }).join('')}
+        return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="muted w">${esc(displayHistory(p.hist.at(-1) || ''))}</td>
+        <td class="w aw">${l.length ? [...group(l, a => a.year)].map(([y, g]) => `<div><span class="muted">${y}</span> ${g.map(chip).join('')}</div>`).join('') : '<span class="muted">-</span>'}</td><td class="num">${won(sum(l, a => a.amount))}</td></tr>`; }).join('')}
       </tbody></table></div>${CAT_LEGEND()}</div>
       ${tsx ? `<div class="grid2">
         <div class="card"><h2>2026 팀포상 지급 <small>${tsx.b.length}건 · ${won(tsx.budget)}</small></h2>
@@ -1072,7 +1072,7 @@ function leaveUsageContent(row){
       </tr></thead><tbody>${ordered.map(([start, end, kind, days, deducted, reason]) =>
         `<tr><td>${esc(start)}</td><td>${esc(end)}</td><td>${esc(kind)}</td>
          <td class="num${deducted ? ' usage-deducted' : ''}">${usageLabel(kind, days)}</td>
-         <td class="usage-reason">${esc(reason) || '—'}</td></tr>`).join('')}
+         <td class="w usage-reason">${esc(reason) || '—'}</td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="3">연차 차감 합계</td><td class="num">${leaveDays.format(total)}일</td><td></td></tr></tfoot></table></div>`) +
     (Array.isArray(entries) && Math.abs(total - row.used) > 0.0001 ?
       `<p class="note">현황 사용 일수(${leaveDays.format(row.used)}일)와 날짜별 차감 합계(${leaveDays.format(total)}일)가 다릅니다.</p>` : '');
@@ -1352,14 +1352,14 @@ function viewPromotion(){
       const roleMoves = uniquePerson ? promotionRoleMoves.get(personKey) || [] : [];
       return `<tr${profile ? ` class="click" data-person="${esc(p.name)}"` : ''}><td>${esc(p.name)}</td>
         <td>${esc(p.corp)} · ${esc(p.team)}</td><td>${esc(p.pos || '—')}${row.next ? ' → ' + esc(row.next) : ''}</td>
-        <td>${row.start ? `${esc(row.start.date.label)} <small class="muted">${row.start.source}</small>` : '—'}</td>
+        <td>${row.start ? `${esc(row.start.date.label)}<small class="muted promotion-start-source">${esc(row.start.source)}</small>` : '—'}</td>
         <td class="num tenure-cell">${row.completed || '—'}${row.workingTenure ? `<small class="promotion-leave-period">실근속 참고 · ${esc(row.workingTenure)}</small>` : ''}</td><td class="num tenure-cell">${row.years ? row.years + '년' : '—'}</td>
         <td class="promotion-state ${row.status}">${PROMOTION_STATUS[row.status]}
           ${row.reason ? `<small class="promotion-leave-period">${esc(row.reason)}</small>` : ''}
           ${row.periods.map(({type,start,end}) => `<small class="promotion-leave-period">${esc(type)} ${esc(start)} ~ ${esc(end || '(종료일 미기재)')}</small>`).join('')}
           ${row.leaveNotes.map(note => `<small class="promotion-leave-period">${esc(note)}</small>`).join('')}
           ${uniquePerson && absencePeople.has(personKey) ? `<button type="button" class="tag" data-absence-person="${esc(p.name)}">휴직 이력 보기</button>` : ''}</td>
-        <td>${[...roleMoves].sort((a,b) => b.date.localeCompare(a.date)).map(move =>
+        <td class="w">${[...roleMoves].sort((a,b) => b.date.localeCompare(a.date)).map(move =>
           `<div><small class="muted">${esc(move.date)} · ${esc(move.kind)}${move.team && !move.after.includes(move.team) ? ' · ' + esc(move.team) : ''}</small><br>${esc([move.before,move.after].filter(value => value && value !== '-').join(' → ') || move.team)}</div>`
         ).join('') || '—'}</td>
         <td class="num">${promotionKpi(p)}</td></tr>`;
