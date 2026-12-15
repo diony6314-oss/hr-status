@@ -1167,9 +1167,8 @@ function collapseLeaveUsage(panel){
 const PROMOTION_RULES = new Map([['사원',['대리',2]],['대리',['과장',5]],['과장',['차장',5]],['차장',['부장',3]]]);
 const PROMOTION_STATUS = {eligible:'심사 가능',waiting:'기준 연수 미달',excluded:'승진 대상 제외',noRule:'별도 기준'};
 const promotionFilter = {status:'eligible', company:'', query:''};
-const promotionDate = String(D.base ?? '');
-const promotionYear = promotionDate.slice(0, 4);
-const promotionToday = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const promotionYear = String(D.base ?? '').slice(0, 4);
+const promotionDate = /^\d{4}$/.test(promotionYear) ? `${promotionYear}-12-31` : '';
 const promotionCorp = value => value.replace(/^(?:송민체인|디오니\s*(?:L&B|엘앤비))$/, '디오니엘앤비').replace(/^전주호남주류$/, '디오니');
 const promotionPersonKey = (corp, name) => JSON.stringify([promotionCorp(corp), name]);
 const promotionPeople = group(D.people, p => promotionPersonKey(p.corp, p.name));
@@ -1177,6 +1176,8 @@ const promotionNames = group(D.people, p => p.name);
 const promotionMoves = group(visibleMoves.filter(move => /승진|진급/.test(move.kind)),
   move => promotionPersonKey(move.corp, move.name));
 const promotionRoleMoves = group(visibleMoves.filter(move => /직책|보직|겸직|겸임/.test(move.kind)),
+  move => promotionPersonKey(move.corp, move.name));
+const promotionReturnMoves = group(visibleMoves.filter(move => /^(?:육아휴직\s*)?복직(?:\s*발령)?$/.test(move.kind.trim())),
   move => promotionPersonKey(move.corp, move.name));
 const absenceRecords = visibleMoves.filter(move => move.note?.startsWith('휴직현황 기록\n')).map(move => {
   const fields = new Map(move.note.split('\n').slice(1).map(line => {
@@ -1361,19 +1362,14 @@ function promotionRecordedWorkingTenure(person, records){
   return periods.length ? promotionWorkingTenure(person, periods) || '입사일 확인 필요' : '';
 }
 
-function promotionOnParentalLeave(records, history, today){
-  const parental = new Map(history.filter(({type}) => type === '육아휴직')
-    .map(({start,end}) => [start, {start,end}]));
-  for (const record of records){
-    if (record.move.kind.replace(/\s/g,'') !== '육아휴직') continue;
-    const start = promotionFullDate(record.start)?.start;
-    if (!start) continue;
-    const returned = promotionFullDate(record.returned)?.start;
-    const end = promotionFullDate(record.end)?.end || parental.get(start)?.end;
-    parental.set(start, {start,end,returned});
-  }
-  return [...parental.values()].some(({start,end,returned}) =>
-    start <= today && (returned ? today < returned : !end || today <= end));
+function promotionOnParentalLeave(records, history, returns, cutoff){
+  const parental = records.filter(({move}) => move.kind.replace(/\s/g,'') === '육아휴직');
+  const starts = [...history.filter(({type}) => type === '육아휴직').map(({start}) => start),
+    ...parental.map(({start}) => promotionFullDate(start)?.start)];
+  const latestStart = starts.filter(start => start && start <= cutoff).sort().at(-1);
+  if (!latestStart) return false;
+  const confirmedReturns = [...returns, ...parental.map(({returned}) => promotionFullDate(returned)?.start)];
+  return !confirmedReturns.some(date => date && latestStart <= date && date <= cutoff);
 }
 
 function promotionHistoryEntry(line){
@@ -1443,10 +1439,18 @@ function promotionAssessment(person){
   const periods = pastPeriods.filter(({type}) => type === '육아휴직' || showWorkingTenure);
   const leaveNotes = person.hist.filter(line => line.startsWith('질병휴직 발령:')).length ? ['질병휴직 이력 있음'] : [];
   const key = promotionPersonKey(person.corp, person.name);
-  const records = promotionPeople.get(key)?.length === 1 ? absencePeople.get(key) || [] : [];
+  const unique = promotionPeople.get(key)?.length === 1;
+  const records = unique ? absencePeople.get(key) || [] : [];
+  const returnMoves = unique ? promotionReturnMoves.get(key) || [] : [];
+  const returns = returnMoves.map(move => promotionFullDate(move.date)?.start);
+  for (const line of person.hist){
+    const match = /^(\d{4})년\s+(\d{1,2})월\s*(?:(\d{1,2})일\s*)?복직$/.exec(line);
+    if (match) returns.push(promotionBounds(match[1], match[2], match[3])?.end);
+  }
   const workingTenure = promotionRecordedWorkingTenure(person,records);
-  const onLeave = promotionOnParentalLeave(records, history, promotionToday);
-  return {...row,onLeave,periods,leaveNotes,workingTenure};
+  const onLeave = promotionOnParentalLeave(records, history, returns, promotionDate);
+  const assessment = onLeave ? {...row,status:'excluded',reason:'육아휴직 · 복직 미확인'} : row;
+  return {...assessment,periods,leaveNotes,workingTenure};
 }
 
 function promotionKpi(person){
@@ -1463,7 +1467,7 @@ function viewPromotion(){
   const candidates = D.people.filter(p => !p.hist.some(line => promotionReviewExclusion.exec(line)?.[1] === promotionYear) &&
     (!company || p.corp === company) &&
     (!query || `${p.name} ${p.team}`.includes(query))).map(promotionAssessment)
-    .filter(row => !row.onLeave && row.status !== 'review');
+    .filter(row => row.status !== 'review');
   const stats = group(candidates, row => row.status);
   const option = (value, label, selected) => `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(label)}</option>`;
   const result = (status ? stats.get(status) || [] : candidates)
@@ -1499,7 +1503,7 @@ function viewPromotion(){
         <td class="num">${promotionKpi(p)}</td></tr>`;
     }).join('') || '<tr><td colspan="9" class="empty">조건에 맞는 직원이 없습니다.</td></tr>'}</tbody></table></div>
     <p class="note">사원 → 대리 2년 · 대리 → 과장 5년 · 과장 → 차장 5년 · 차장 → 부장 3년. 입사 때부터 현재 직급이었던 직원은 입사일부터, 그 외에는 현 직급 발령일부터 봅니다. 연도나 월만 확인되면 연수는 가능한 범위로 표시합니다.</p>
-    <p class="note">현재 육아휴직 중인 직원은 휴직현황에서 확인할 수 있습니다. 복직일부터 인사발령 대상자 화면에 심사 자격이 다시 표시됩니다.</p>
+    <p class="note">승진 심사 기준일은 해당 연도 12월 31일입니다. 연말까지 복직이 확인되면 심사 자격을 다시 판정합니다.</p>
     <p class="note">실근속 참고는 휴직현황에 기록이 있는 직원에 한해, 입사일부터 기준일까지의 기간에서 확인된 휴직·출산휴가를 빼서 표시합니다. 심사 자격은 현 직급 연수를 기준으로 표시합니다.</p>
     <p class="note">연수는 기본 자격으로만 표시합니다. 실제 심사는 KPI 순위·팀장평가·승진추천서를 종합합니다. 팀장평가와 승진추천서는 현재 연결된 자료가 없습니다. 직책 발령과 조기승진은 별도 심사합니다.</p>
   </section>`;
