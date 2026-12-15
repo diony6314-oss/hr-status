@@ -298,6 +298,7 @@ const sum = (a, f) => a.reduce((s, x) => s + (f(x) || 0), 0);
 const avg = (a, f) => { const v = a.map(f).filter(x => x != null && !isNaN(x)); return v.length ? sum(v, x => x) / v.length : null; };
 const corpShort = c => c.replace(/^디오니(?=.)/, '');
 const isLeaveEvent = value => /휴직|복직|출산(?:전후)?휴가/.test(String(value ?? '').replace(/\s/g, ''));
+const promotionReviewExclusion = /^승진 심사 제외: (\d{4})$/;
 const moveChange = move => [move.before, move.after]
   .map(value => String(value ?? '').trim()).filter(value => value && !/^[-–—]+$/.test(value)).join(' → ');
 const tkey = p => p.corp + '|' + p.team;
@@ -323,7 +324,7 @@ D.people.forEach(p => {
   if (b){ const bd = new Date(+b[1], +b[2]-1, +b[3]); let a = BASE.getFullYear() - bd.getFullYear(); if (BASE < new Date(BASE.getFullYear(), bd.getMonth(), bd.getDate())) a--; p.age = a; }
   p.awards = awards.filter(a => a.name === p.name).sort((x, y) => y.year - x.year);
   p.moves = appointmentMoves.filter(m => m.name === p.name).sort((a,b) => b.date.localeCompare(a.date));
-  p.appointmentHistory = p.hist.filter(line => !isLeaveEvent(line));
+  p.appointmentHistory = p.hist.filter(line => !isLeaveEvent(line) && !promotionReviewExclusion.test(line));
   p.hasRank = p.ranks.some(r => typeof r === 'number');
 });
 const P = {}; D.people.forEach(p => P[p.name] = p);
@@ -1427,7 +1428,8 @@ function promotionKpi(person){
 function viewPromotion(){
   const {status, company, query} = promotionFilter;
   const companies = [...new Set(D.people.map(p => p.corp).filter(Boolean))].sort((a, b) => a.localeCompare(b,'ko'));
-  const candidates = D.people.filter(p => (!company || p.corp === company) &&
+  const candidates = D.people.filter(p => !p.hist.some(line => promotionReviewExclusion.exec(line)?.[1] === promotionYear) &&
+    (!company || p.corp === company) &&
     (!query || `${p.name} ${p.team}`.includes(query))).map(promotionAssessment)
     .filter(row => row.status !== 'waiting' || !row.hasLeaveHistory);
   const stats = group(candidates, row => row.onLeave && row.status !== 'excluded' ? 'leave' : row.status);
