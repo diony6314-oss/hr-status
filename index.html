@@ -1404,12 +1404,16 @@ function promotionTenure(person){
 function promotionAssessment(person){
   const row = promotionTenure(person);
   const showWorkingTenure = person.hist.includes('실근속 참고 표시');
-  const periods = promotionLeavePeriods(person).filter(({type,start}) =>
-    (type === '육아휴직' || showWorkingTenure) && start <= promotionDate);
+  const pastPeriods = promotionLeavePeriods(person).filter(({start}) => start <= promotionDate);
+  const periods = pastPeriods.filter(({type}) => type === '육아휴직' || showWorkingTenure);
   const onLeave = periods.some(({type,end}) => type === '육아휴직' && (!end || promotionDate <= end));
   const workingTenure = showWorkingTenure ? promotionWorkingTenure(person,periods) : '';
   const leaveNotes = person.hist.filter(line => line.startsWith('질병휴직 발령:')).length ? ['질병휴직 이력 있음'] : [];
-  return {...row,onLeave,periods,leaveNotes,workingTenure};
+  const key = promotionPersonKey(person.corp, person.name);
+  const recordedLeave = promotionPeople.get(key)?.length === 1 && absencePeople.get(key)?.some(({move,start}) =>
+    /휴직/.test(move.kind) && (start || move.date) && (start || move.date) <= promotionDate);
+  const hasLeaveHistory = pastPeriods.length > 0 || leaveNotes.length > 0 || recordedLeave;
+  return {...row,onLeave,periods,leaveNotes,workingTenure,hasLeaveHistory};
 }
 
 function promotionKpi(person){
@@ -1424,7 +1428,8 @@ function viewPromotion(){
   const {status, company, query} = promotionFilter;
   const companies = [...new Set(D.people.map(p => p.corp).filter(Boolean))].sort((a, b) => a.localeCompare(b,'ko'));
   const candidates = D.people.filter(p => (!company || p.corp === company) &&
-    (!query || `${p.name} ${p.team}`.includes(query))).map(promotionAssessment);
+    (!query || `${p.name} ${p.team}`.includes(query))).map(promotionAssessment)
+    .filter(row => row.status !== 'waiting' || !row.hasLeaveHistory);
   const stats = group(candidates, row => row.onLeave && row.status !== 'excluded' ? 'leave' : row.status);
   const option = (value, label, selected) => `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(label)}</option>`;
   const result = (status ? stats.get(status) || [] : candidates)
