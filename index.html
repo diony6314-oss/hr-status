@@ -1195,6 +1195,7 @@ const absenceRecords = visibleMoves.filter(move => move.note?.startsWith('휴직
 });
 const absencePeople = group(absenceRecords, ({move}) => promotionPersonKey(move.corp, move.name));
 const absenceFilter = {corp:'',type:'',year:'',employment:'',query:''};
+const absenceEmploymentOrder = ['재직','퇴사','확인 필요'];
 const absenceKindClass = {'육아휴직':'parental','출산휴가':'maternity','배우자출산휴가':'partner','질병휴직':'sick','산재휴직':'injury'};
 function absenceEmployment({move,quit,employment}){
   if (quit || employment === '퇴사') return '퇴사';
@@ -1226,13 +1227,13 @@ function viewAbsence(){
       (!employment || absenceEmployment(record) === employment) &&
       (!year || ((start || move.date).slice(0,4) <= year && (end || release || start || move.date).slice(0,4) >= year)) &&
       (!query || `${move.name} ${move.corp}`.includes(query));
-  }).sort((a,b) => a.move.name.localeCompare(b.move.name,'ko') ||
-    corpName(a).localeCompare(corpName(b),'ko') ||
-    b.start.localeCompare(a.start) ||
+  }).sort((a,b) => b.start.localeCompare(a.start) ||
     b.end.localeCompare(a.end) ||
     a.move.kind.localeCompare(b.move.kind,'ko'));
   const grouped = group(rows, ({move}) => promotionPersonKey(move.corp,move.name));
-  const displayGroups = type ? rows.map(record => [record]) : [...grouped.values()];
+  const displayGroups = (type ? rows.map(record => [record]) : [...grouped.values()])
+    .sort(([a],[b]) => absenceEmploymentOrder.indexOf(absenceEmployment(a)) - absenceEmploymentOrder.indexOf(absenceEmployment(b)) ||
+      a.move.name.localeCompare(b.move.name,'ko') || corpName(a).localeCompare(corpName(b),'ko'));
   const base = promotionFullDate(D.base)?.start;
   const activePeople = [...grouped.values()].filter(records => records.some(record => absenceInProgress(record,base))).length;
   const kindCounts = [...group(rows, ({move}) => move.kind)].map(([kind,records])=>[kind,records.length])
@@ -1242,7 +1243,7 @@ function viewAbsence(){
     ${values.map(value=>`<option${value===selected?' selected':''}>${esc(value)}</option>`).join('')}</select></label>`;
   return `<section class="card absence-overview"><h2>휴직현황${base ? ` <small>기준일 ${esc(base)}</small>` : ''}</h2>
     <div class="ptools">${select('absenceYear','휴직 연도',years,year)}${select('absenceCorp','법인',companies,corp)}${select('absenceType','구분',types,type)}
-      ${select('absenceEmployment','재직 상태',['재직','퇴사','확인 필요'],employment)}
+      ${select('absenceEmployment','재직 상태',absenceEmploymentOrder,employment)}
       <label>이름 검색 <input id="absenceQuery" type="search" value="${esc(query)}"></label></div>
     ${kpis([['기준일 휴직·휴가 중',base ? activePeople + '명' : '—'],['조회 인원',grouped.size + '명'],['조회 내역',rows.length + '건']])}
     <h3>휴직·휴가 종류별 건수</h3>
@@ -1251,7 +1252,7 @@ function viewAbsence(){
       <div class="t" aria-hidden="true"><div class="f absence-kind ${absenceKindClass[kind] || 'other'}" style="width:${count / maxCount * 100}%"></div></div>
       <span class="c">${count}건</span></div>`).join('') || '<div class="empty">조회된 내역이 없습니다.</div>'}</div>
   </section>
-  <section class="card"><h2>휴직 내역 <small>성명 가나다순</small></h2>
+  <section class="card"><h2>휴직 내역 <small>재직 상태별 · 성명 가나다순</small></h2>
     <div class="tablewrap"><table class="absence-table table-fixed" aria-label="휴직현황"><thead><tr>
       <th class="col-name">성명</th><th class="col-phone">법인</th><th class="absence-kind-col col-kind">구분</th><th class="col-date">휴직 시작일</th><th class="col-date">휴직 종료일</th><th class="col-date">복직일</th><th class="col-name">재직 상태</th>
       <th>비고</th>
