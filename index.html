@@ -1417,7 +1417,7 @@ function promotionGradeStart(person){
 
 function promotionTenure(person){
   if (person.hist.includes('승진 제외: 계약직')) return {person,status:'excluded',reason:'계약직'};
-  if (person.pos === '주임') return {person,status:'excluded',reason:'주임'};
+  if (person.pos === '주임' || person.pos === '인턴') return {person,status:'excluded',reason:person.pos};
   const rule = PROMOTION_RULES.get(person.pos);
   if (!rule) return {person,status:'noRule'};
   const [next, years] = rule;
@@ -1464,7 +1464,9 @@ function promotionKpi(person){
 function viewPromotion(){
   const {status, company, query} = promotionFilter;
   const companies = [...new Set(D.people.map(p => p.corp).filter(Boolean))].sort((a, b) => a.localeCompare(b,'ko'));
-  const candidates = D.people.filter(p => !p.hist.some(line => promotionReviewExclusion.exec(line)?.[1] === promotionYear) &&
+  const isLeadership = p => [p.pos,p.role].some(title => /^(?:대표(?:이사)?|(?:명예|그룹)?회장)$/.test(String(title ?? '').replace(/\s/g,'')));
+  const candidates = D.people.filter(p => !isLeadership(p) &&
+    !p.hist.some(line => promotionReviewExclusion.exec(line)?.[1] === promotionYear) &&
     (!company || p.corp === company) &&
     (!query || `${p.name} ${p.team}`.includes(query))).map(promotionAssessment)
     .filter(row => row.status !== 'review');
