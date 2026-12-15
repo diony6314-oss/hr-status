@@ -1344,6 +1344,22 @@ function promotionWorkingTenure(person, periods){
   return `${Math.floor(months / 12)}년 ${months % 12}개월 ${(adjusted.getTime() - anchor) / day}일`;
 }
 
+function promotionRecordedWorkingTenure(person, records){
+  const periods = [];
+  for (const record of records){
+    if (!/휴직|^출산(?:전후)?\s*휴가$/.test(record.move.kind)) continue;
+    const start = promotionFullDate(record.start)?.start;
+    if (start && start > promotionDate) continue;
+    const returned = promotionFullDate(record.returned)?.start;
+    const lastBeforeReturn = returned && new Date(Date.parse(returned) - 86400000).toISOString().slice(0, 10);
+    let end = promotionFullDate(record.end)?.end || lastBeforeReturn;
+    if (lastBeforeReturn && lastBeforeReturn < end) end = lastBeforeReturn;
+    if (!start || !end || end < start) return '휴직 기간 확인 필요';
+    periods.push({start,end});
+  }
+  return periods.length ? promotionWorkingTenure(person, periods) || '입사일 확인 필요' : '';
+}
+
 function promotionHistoryEntry(line){
   const exact = /^(\d{4})[-.\/]\s*(\d{1,2})[-.\/]\s*(\d{1,2})\.?\s+(.+)$/.exec(line);
   const written = /^(\d{4})\s*년\s*(?:(\d{1,2})\s*월\s*(?:(\d{1,2})\s*일\s*)?)?(.+)$/.exec(line);
@@ -1408,10 +1424,11 @@ function promotionAssessment(person){
   const pastPeriods = promotionLeavePeriods(person).filter(({start}) => start <= promotionDate);
   const periods = pastPeriods.filter(({type}) => type === '육아휴직' || showWorkingTenure);
   const onLeave = periods.some(({type,end}) => type === '육아휴직' && (!end || promotionDate <= end));
-  const workingTenure = showWorkingTenure ? promotionWorkingTenure(person,periods) : '';
   const leaveNotes = person.hist.filter(line => line.startsWith('질병휴직 발령:')).length ? ['질병휴직 이력 있음'] : [];
   const key = promotionPersonKey(person.corp, person.name);
-  const recordedLeave = promotionPeople.get(key)?.length === 1 && absencePeople.get(key)?.some(({move,start}) =>
+  const records = promotionPeople.get(key)?.length === 1 ? absencePeople.get(key) || [] : [];
+  const workingTenure = promotionRecordedWorkingTenure(person,records);
+  const recordedLeave = records.some(({move,start}) =>
     /휴직/.test(move.kind) && (start || move.date) && (start || move.date) <= promotionDate);
   const hasLeaveHistory = pastPeriods.length > 0 || leaveNotes.length > 0 || recordedLeave;
   return {...row,onLeave,periods,leaveNotes,workingTenure,hasLeaveHistory};
@@ -1468,7 +1485,7 @@ function viewPromotion(){
     }).join('') || '<tr><td colspan="9" class="empty">조건에 맞는 직원이 없습니다.</td></tr>'}</tbody></table></div>
     <p class="note">사원 → 대리 2년 · 대리 → 과장 5년 · 과장 → 차장 5년 · 차장 → 부장 3년. 입사 때부터 현재 직급이었던 직원은 입사일부터, 그 외에는 현 직급 발령일부터 봅니다. 연도나 월만 확인되면 연수는 가능한 범위로 표시합니다.</p>
     <p class="note">기준일에 육아휴직 중인 직원은 ‘육아휴직’에 집계합니다. 해당 필터에서 심사 자격과 인사이력에 기록된 휴직 기간을 확인할 수 있습니다.</p>
-    <p class="note">실근속 참고는 입사일부터 기준일까지의 달력 기간에서 확인된 육아휴직·출산휴가를 뺀 값입니다. 심사 자격은 현 직급 연수를 기준으로 표시합니다.</p>
+    <p class="note">실근속 참고는 휴직현황에 기록이 있는 직원에 한해, 입사일부터 기준일까지의 기간에서 확인된 휴직·출산휴가를 빼서 표시합니다. 심사 자격은 현 직급 연수를 기준으로 표시합니다.</p>
     <p class="note">연수는 기본 자격으로만 표시합니다. 실제 심사는 KPI 순위·팀장평가·승진추천서를 종합합니다. 팀장평가와 승진추천서는 현재 연결된 자료가 없습니다. 직책 발령과 조기승진은 별도 심사합니다.</p>
   </section>`;
 }
