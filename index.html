@@ -133,6 +133,9 @@ td.w .chip,td.w .tag,td.aw .chip{max-width:100%;white-space:normal}
 .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--accent-bg);color:var(--accent);margin-right:4px;white-space:nowrap}
 .chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;border:1px solid var(--line);background:#fafbfc;margin:1px 4px 1px 0;white-space:nowrap}
 .chip i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.team-award-year{display:grid;grid-template-columns:4ch minmax(0,1fr);column-gap:6px;align-items:start}
+.team-award-badges{display:flex;flex-wrap:wrap;column-gap:4px}
+.team-award-badges .chip{margin:1px 0}
 .rk{display:inline-block;min-width:28px;text-align:center;border-radius:3px;padding:1px 4px;font-variant-numeric:tabular-nums;font-size:12px}
 .rk.a{background:var(--r1);color:#fff;font-weight:600}
 .rk.b{background:var(--r2);color:#fff}
@@ -516,7 +519,7 @@ function viewTeam(){
       <div class="tablewrap" style="max-height:none"><table class="team-member-table table-fixed"><thead><tr><th class="col-name">성명</th><th class="col-short">직위</th><th class="col-short">직책</th><th class="col-date">입사일</th><th class="num col-name">근속</th><th>최근 발령</th><th class="col-detail">포상내역</th><th class="num col-amount">포상금</th></tr></thead><tbody>
       ${mem.map(p => { const l = p.awards.filter(yOk);
         return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="muted w">${esc(p.appointmentHistory.at(-1))}</td>
-        <td class="w aw">${l.length ? [...group(l, a => a.year)].map(([y, g]) => `<div><span class="muted">${y}</span> ${g.map(chip).join('')}</div>`).join('') : '<span class="muted">-</span>'}</td><td class="num">${won(sum(l, a => a.amount))}</td></tr>`; }).join('')}
+        <td class="w aw">${l.length ? [...group(l, a => a.year)].map(([y, g]) => `<div class="team-award-year"><span class="muted">${y}</span><div class="team-award-badges">${g.map(chip).join('')}</div></div>`).join('') : '<span class="muted">-</span>'}</td><td class="num">${won(sum(l, a => a.amount))}</td></tr>`; }).join('')}
       </tbody></table></div>${CAT_LEGEND()}</div>
       ${tsx ? `<div class="grid2">
         <div class="card"><h2>2026 팀포상 지급 <small>${tsx.b.length}건 · ${won(tsx.budget)}</small></h2>
