@@ -639,7 +639,6 @@ function viewPerson(){
         <dl><dt>개인포상</dt><dd><b>${l.length}건</b> <span class="muted">${plabel(p)}</span></dd><dt>포상금</dt><dd>${won(sum(l, a => a.amount))}${sum(l, a => a.amount) ? '원' : ''}</dd>
             <dt>최근 포상</dt><dd>${byY[0] ? byY[0][0] + '년' : '-'}</dd><dt>${BASE.getFullYear()} 발령</dt><dd>${p.moves.filter(m => moveYear(m) === String(BASE.getFullYear())).length}건</dd></dl>${payDl(p)}
       </div></div>
-      ${personLeaveCard(p)}
       ${p.hasRank ? `<div class="card"><h2>2026년 월별 영업평가 순위 <small>숫자가 작을수록 상위</small></h2>
         <div class="tablewrap" style="max-height:none"><table class="heat"><thead><tr>${D.months.map(m => `<th>${m}</th>`).join('')}</tr></thead><tbody><tr>${p.ranks.map(r => `<td>${rk(r)}</td>`).join('')}</tr></tbody></table></div>${RK_LEGEND}</div>` : ''}
       <div class="grid2">
@@ -652,7 +651,8 @@ function viewPerson(){
           ${CAT_LEGEND()}
         </div>
       </div>
-      ${payCard(p)}`;
+      ${payCard(p)}
+      ${personLeaveCard(p)}`;
   }
   return `<div class="split">
     <div><input type="search" id="pq" placeholder="성명·부서·코드 검색" value="${esc(st.pq)}" style="width:100%;margin-bottom:8px">
