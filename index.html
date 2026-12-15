@@ -92,7 +92,9 @@ td.w .chip,td.w .tag,td.aw .chip{max-width:100%;white-space:normal}
 .team-budget-table{--table-min:23rem}
 .team-spend-table{--table-min:29rem}
 .team-award-table,.roster-table,.person-pay-list{--table-min:51rem}
-.move-table,.team-member-table{--table-min:42rem}
+.move-table{--table-min:42rem}
+.team-member-table{--table-min:53rem}
+.team-member-table th.team-tenure{width:8rem}
 .award-history-table{--table-min:38rem}
 .team-picker-table{--table-min:0}
 .person-pay-table{--table-min:39rem}
@@ -135,7 +137,8 @@ td.w .chip,td.w .tag,td.aw .chip{max-width:100%;white-space:normal}
 .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--accent-bg);color:var(--accent);margin-right:4px;white-space:nowrap}
 .chip{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;border:1px solid var(--line);background:#fafbfc;margin:1px 4px 1px 0;white-space:nowrap}
 .chip i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
-.team-award-year{display:grid;grid-template-columns:4ch minmax(0,1fr);column-gap:6px;align-items:start}
+.team-award-year{display:grid;grid-template-columns:2.75rem minmax(0,1fr);column-gap:6px;align-items:start}
+.team-award-year>.muted{white-space:nowrap;font-variant-numeric:tabular-nums}
 .team-award-badges{display:flex;flex-wrap:wrap;column-gap:4px}
 .team-award-badges .chip{margin:1px 0}
 .rk{display:inline-block;min-width:28px;text-align:center;border-radius:3px;padding:1px 4px;font-variant-numeric:tabular-nums;font-size:12px}
@@ -518,7 +521,7 @@ function viewTeam(){
       ['개인 포상금', man(sum(A, a => a.amount)), '2023년 실적분부터'],
       ['2026 팀포상', tsx ? man(tsx.budget) : '-', tsx ? `사용 ${man(tsx.used)} · 잔액 ${man(tsx.budget - tsx.used)} · ${pct(tsx.used, tsx.budget)}` : '팀포상(카드) 대상 아님'],
     ]) + teamLeaveCard(T) + `<div class="card"><h2>${esc(T.team)} 구성원 · 개인포상 <small>${ylabel()}</small></h2>
-      <div class="tablewrap" style="max-height:none"><table class="team-member-table table-fixed"><thead><tr><th class="col-name">성명</th><th class="col-short">직위</th><th class="col-short">직책</th><th class="col-date">입사일</th><th class="num col-name">근속</th><th>최근 발령</th><th class="col-detail">포상내역</th><th class="num col-amount">포상금</th></tr></thead><tbody>
+      <div class="tablewrap" style="max-height:none"><table class="team-member-table table-fixed"><thead><tr><th class="col-name">성명</th><th class="col-short">직위</th><th class="col-short">직책</th><th class="col-date">입사일</th><th class="num team-tenure">근속</th><th>최근 발령</th><th class="col-detail">포상내역</th><th class="num col-amount">포상금</th></tr></thead><tbody>
       ${mem.map(p => { const l = p.awards.filter(yOk);
         return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="muted w">${esc(p.appointmentHistory.at(-1))}</td>
         <td class="w aw">${l.length ? [...group(l, a => a.year)].map(([y, g]) => `<div class="team-award-year"><span class="muted">${y}</span><div class="team-award-badges">${g.map(chip).join('')}</div></div>`).join('') : '<span class="muted">-</span>'}</td><td class="num">${won(sum(l, a => a.amount))}</td></tr>`; }).join('')}
