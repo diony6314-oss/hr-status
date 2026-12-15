@@ -186,6 +186,8 @@ body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:non
 .leave-usage-link[aria-expanded=true]{background:var(--accent-bg);border-radius:4px;font-weight:600}
 .leave-usage-panel{scroll-margin-top:135px}
 .leave-usage-panel h2{margin-bottom:6px}
+.leave-usage-actions{display:flex;gap:8px;flex-wrap:wrap}
+.leave-usage-actions.bottom{justify-content:flex-end;margin-top:10px}
 .leave-usage-meta{margin:0 0 12px;color:var(--sub)}
 .leave-usage-table{--table-min:34rem}
 .leave-usage-table td.usage-reason{white-space:pre-line}
@@ -215,7 +217,7 @@ body.vcontacts .filters{display:none}
   .table-fixed{table-layout:auto}
   body.print-leave-usage header,
   body.print-leave-usage #app :not(:has(#leaveUsagePanel)):not(#leaveUsagePanel):not(#leaveUsagePanel *),
-  body.print-leave-usage .usage-print{display:none}
+  body.print-leave-usage .leave-usage-actions{display:none}
   body.print-leave-usage #app{max-width:none;padding:0}
   body.print-leave-usage #app .split{display:block}
   #leaveUsagePanel{break-inside:auto}
@@ -1065,8 +1067,9 @@ function bindLeaveControls(){
 }
 
 function leaveUsagePanel(rows){
-  return `<section id="leaveUsagePanel" class="card leave-usage-panel" aria-labelledby="leaveUsageTitle" tabindex="-1">
-    ${leaveUsageContent(rows.includes(selectedLeaveUsage) ? selectedLeaveUsage : null)}</section>`;
+  const row = rows.includes(selectedLeaveUsage) ? selectedLeaveUsage : null;
+  return `<section id="leaveUsagePanel" class="card leave-usage-panel" aria-labelledby="leaveUsageTitle" tabindex="-1"${st.view === 'person' && !row ? ' hidden' : ''}>
+    ${leaveUsageContent(row)}</section>`;
 }
 
 function leaveUsageContent(row){
@@ -1078,7 +1081,10 @@ function leaveUsageContent(row){
   const ordered = [...(periods || [])].sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
   const usageLabel = (kind, days) => kind.includes('반차') && days === 0.5 ? '4시간' : leaveDays.format(days) + '일';
   return `<h2 id="leaveUsageTitle">${esc(row.name)} · ${row.year}년 연차·휴가 사용내역
-      <button type="button" class="leave-details usage-print" data-print-leave-usage>이 내역 인쇄</button></h2>
+      <span class="leave-usage-actions">
+        <button type="button" class="leave-details" data-print-leave-usage>이 내역 인쇄</button>
+        ${st.view === 'person' ? '<button type="button" class="leave-details" data-collapse-leave-usage>접기</button>' : ''}
+      </span></h2>
     <p class="leave-usage-meta">${esc(row.company)}${row.dept ? ' · ' + esc(row.dept) : ''} · 현황 사용 일수 <b>${leaveDays.format(row.used)}일</b></p>` +
     (!periods ? '<p class="empty">연결된 날짜별 내역이 없습니다.</p>' :
     !ordered.length ? '<p class="empty">등록된 사용내역이 없습니다.</p>' :
@@ -1091,7 +1097,18 @@ function leaveUsageContent(row){
          <td class="w usage-reason">${esc(reason) || '—'}</td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="3">연차 차감 합계</td><td class="num">${leaveDays.format(total)}일</td><td></td></tr></tfoot></table></div>`) +
     (Array.isArray(entries) && Math.abs(total - row.used) > 0.0001 ?
-      `<p class="note">현황 사용 일수(${leaveDays.format(row.used)}일)와 날짜별 차감 합계(${leaveDays.format(total)}일)가 다릅니다.</p>` : '');
+      `<p class="note">현황 사용 일수(${leaveDays.format(row.used)}일)와 날짜별 차감 합계(${leaveDays.format(total)}일)가 다릅니다.</p>` : '') +
+    (st.view === 'person' && ordered.length ? '<div class="leave-usage-actions bottom"><button type="button" class="leave-details" data-collapse-leave-usage>사용내역 접기</button></div>' : '');
+}
+
+function collapseLeaveUsage(panel){
+  const trigger = $('[data-leave-usage][aria-expanded="true"]');
+  selectedLeaveUsage = null;
+  panel.hidden = true;
+  if (trigger){
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.focus();
+  }
 }
 
 /* ---------- 인사발령 대상자: 직급 승진 기본자격 ---------- */
@@ -1448,6 +1465,11 @@ function keepScroll(fn){ const y = window.scrollY; fn(); render(); window.scroll
 document.addEventListener('click', e => {
   if (e.target.closest('#jump a')) return;
   if (e.target.closest('[data-print-contacts]')){ window.print(); return; }
+  const collapseUsage = e.target.closest('[data-collapse-leave-usage]');
+  if (collapseUsage){
+    collapseLeaveUsage(collapseUsage.closest('#leaveUsagePanel'));
+    return;
+  }
   if (e.target.closest('[data-print-leave-usage]')){
     document.body.classList.add('print-leave-usage');
     window.addEventListener('afterprint', () => document.body.classList.remove('print-leave-usage'), {once:true});
@@ -1484,11 +1506,16 @@ document.addEventListener('click', e => {
     const row = leaveRecords?.[Number(usage.dataset.leaveUsage)];
     const panel = $('#leaveUsagePanel');
     if (!row || !panel) return;
+    if (st.view === 'person' && selectedLeaveUsage === row){
+      collapseLeaveUsage(panel);
+      return;
+    }
     selectedLeaveUsage = row;
     document.querySelectorAll('[data-leave-usage]').forEach(button => {
       button.setAttribute('aria-expanded', String(button === usage));
     });
     panel.innerHTML = leaveUsageContent(row);
+    panel.hidden = false;
     panel.focus({preventScroll:true});
     panel.scrollIntoView({block:'start'});
     return;
