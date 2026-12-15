@@ -205,8 +205,13 @@ body.vleave .filters,body.vpromotion .filters,body.vabsence .filters{display:non
 }
 .phone{white-space:nowrap;font-variant-numeric:tabular-nums}
 .contact-table{--table-min:53rem}
-.contact-table th.col-age{width:3.25rem}
-.contact-table th.col-vehicle{width:11rem}
+.contact-table th.col-dept{width:14%}
+.contact-table th.col-short{width:7.5%}
+.contact-table th.col-name{width:9%}
+.contact-table th.col-date{width:11%}
+.contact-table th.col-age{width:6%}
+.contact-table th.col-phone{width:12%}
+.contact-table th.col-vehicle{width:22%}
 .contact-tools{margin-bottom:12px}
 .contact-tools input{min-width:12rem}
 .contact-tools button{margin-left:auto}
@@ -685,7 +690,7 @@ function viewContacts(){
       <button type="button" class="leave-details" data-print-contacts${rows.length ? '' : ' disabled'}>연락처 인쇄</button>
     </div>
     <div class="tablewrap"><table class="contact-table table-fixed" aria-label="직원 연락처">
-      <thead><tr><th scope="col">부 서</th><th scope="col" class="col-short">직 위</th><th scope="col" class="col-short">직 책</th>
+      <thead><tr><th scope="col" class="col-dept">부 서</th><th scope="col" class="col-short">직 위</th><th scope="col" class="col-short">직 책</th>
         <th scope="col" class="col-name">성 명</th><th scope="col" class="col-date">생년월일</th><th scope="col" class="col-age">나이</th>
         <th scope="col" class="col-date">입 사 일</th><th scope="col" class="col-phone">연락처</th><th scope="col" class="col-vehicle">차량번호(연식)</th>
       </tr></thead>
