@@ -1040,7 +1040,8 @@ function viewPerson(){
 function contactVehicleLines(value){
   return String(value ?? '').replace(/\r\n?/g,'\n')
     .replace(/\n[ \t]*(?=\(?LPG\b)/gi,' ')
-    .split(/\n+|[ \t]+\/[ \t]+/).map(line => line.trim()).filter(Boolean);
+    .split(/\n+|[ \t]+[/／][ \t]+|[/／][ \t]*(?=\d{2,3}[ \t]*[가-힣][ \t]*\d{4}(?!\d))/)
+    .map(line => line.trim()).filter(Boolean);
 }
 
 function viewContacts(){
@@ -1081,7 +1082,10 @@ function viewContacts(){
       <tbody>${rows.map((p, index) => {
         const previous = rows[index - 1];
         const companyStart = !company && (!previous || p.corp !== previous.corp);
-        const departmentStart = !team && !p.onLeave && previous && previous.corp === p.corp && previous.team !== p.team;
+        const afterAuditor = previous && [previous.team,previous.position,previous.role].some(value =>
+          String(value ?? '').replace(/\s/g,'') === '감사');
+        const departmentStart = !team && previous?.corp === p.corp &&
+          (afterAuditor || (!p.onLeave && previous.team !== p.team));
         return `${companyStart ? `<tr class="contact-company-row"><td colspan="9">${esc(p.corp) || '법인 미지정'}</td></tr>` : ''}
       <tr${departmentStart ? ' class="contact-dept-start"' : ''}>
         <td class="col-dept">${esc(p.team) || '—'}</td><td>${esc(p.position) || '—'}</td><td>${esc(p.role) || '—'}</td><td>${esc(p.name)}</td>
