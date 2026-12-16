@@ -112,6 +112,9 @@ td.w .chip,td.w .tag,td.aw .chip{max-width:100%;white-space:normal}
 .team-member-table th.team-tenure{width:8rem}
 .award-history-table{--table-min:38rem}
 .team-picker-table{--table-min:0}
+.team-picker-table .team-parent>td:first-child{text-align:left;font-weight:700}
+.team-picker-table .team-child>td:first-child{padding-left:1.25rem;text-align:left}
+.team-child-links{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:12px}
 .person-pay-table{--table-min:39rem}
 .pay-summary-table{--table-min:34rem}
 .pay-month-table{--table-min:38rem}
@@ -347,6 +350,12 @@ const moveChange = move => [move.before, move.after]
   .map(value => String(value ?? '').trim()).filter(value => value && !/^[-–—]+$/.test(value)).join(' → ');
 const tkey = p => p.corp + '|' + p.team;
 const tname = k => k.split('|')[1];
+const TEAM_HIERARCHY = new Map([
+  ['디오니엘앤비|지원부', ['디오니엘앤비|지원 1팀','디오니엘앤비|지원 2팀']],
+  ['디오니|영업본부', ['디오니|영업예비','디오니|영업전략팀']],
+]);
+const TEAM_DISPLAY_GROUPS = new Map([['디오니코리아|영업본부','디오니코리아|디오니코리아']]);
+const teamDisplayKey = person => TEAM_DISPLAY_GROUPS.get(tkey(person)) || tkey(person);
 /* 팀포상 카드명 → 인사현황 부서 */
 const TEAMMAP = {'전주전북팀':'디오니|전주전북팀','광주전남팀':'디오니|광주전남팀','대전충청팀':'디오니|대전충청팀'};
 
@@ -793,19 +802,36 @@ function viewTeamAwards(){
 function viewTeam(){
   const ps = people();
   const TS = teamOk() ? teamStats() : [];
-  const teams = [...group(ps, tkey)].map(([k, mem]) => ({k, corp:k.split('|')[0], team:tname(k), mem, n:mem.length, ten:avg(mem, p => p.tenure), aw:awOf(mem).length}))
-    .sort((a, b) => a.corp.localeCompare(b.corp) || b.n - a.n);
-  if (!st.team || !teams.find(t => t.k === st.team)) st.team = teams[0]?.k;
-  const T = teams.find(t => t.k === st.team);
+  const groups = group(ps,teamDisplayKey);
+  const parents = new Map();
+  for (const [key,children] of TEAM_HIERARCHY){
+    const present = children.filter(child => groups.has(child));
+    if (!present.length) continue;
+    const direct = groups.get(key) || [];
+    const leads = direct.filter(person => /부서장|본부장|총괄/.test(person.role || ''));
+    parents.set(key,{children:present,leads});
+    groups.set(key,[...direct,...present.flatMap(child => groups.get(child))]);
+  }
+  const details = new Map([...groups].map(([k,mem]) => [k,{k,corp:k.split('|')[0],team:tname(k),mem,n:mem.length,ten:avg(mem,p => p.tenure),aw:awOf(mem).length}]));
+  const childKeys = new Set([...parents.values()].flatMap(parent => parent.children));
+  const teams = [...details.values()].filter(team => !childKeys.has(team.k))
+    .sort((a, b) => a.corp.localeCompare(b.corp) || b.n - a.n)
+    .flatMap(team => [team,...(parents.get(team.k)?.children || []).map(key => details.get(key))]);
+  const selectedKey = TEAM_DISPLAY_GROUPS.get(st.team) || st.team;
+  st.team = details.has(selectedKey) ? selectedKey : teams[0]?.k;
+  const T = details.get(st.team);
   let detail = '<div class="empty">부서를 선택하세요</div>';
   if (T){
+    const parent = parents.get(T.k);
     const mem = [...T.mem].sort((a, b) => POS.indexOf(a.pos) - POS.indexOf(b.pos) || (a.hire || '').localeCompare(b.hire || ''));
     const ranked = mem.filter(p => p.hasRank);
     const names = new Set(mem.map(p => p.name));
     const mv = appointmentMoves.filter(m => names.has(m.name) && (!m.corp || staffingCompany(m.corp) === staffingCompany(T.corp)) && moveYear(m) === String(BASE.getFullYear())).sort((a,b) => b.date.localeCompare(a.date));
     const A = awOf(mem);
     const tsx = TS.find(t => TEAMMAP[t.team] === T.k);
-    detail = `<div class="sec">${esc(T.team)} <small>${esc(T.corp)}</small></div>` + kpis([
+    detail = `<div class="sec">${esc(T.team)} <small>${esc(T.corp)}</small></div>
+    ${parent ? `<div class="team-child-links">${parent.leads.map(p => `<strong>총괄 ${esc(p.name)} ${esc(p.pos)}</strong>`).join('')}
+      ${parent.children.map(key => `<button type="button" class="staffing-link" data-team="${esc(key)}">${esc(tname(key))} ${details.get(key).n}명</button>`).join('')}</div>` : ''}` + kpis([
       ['인원', T.n + '명', `평균 근속 ${yrs(T.ten)} · 평균 ${avg(mem, p => p.age) ? avg(mem, p => p.age).toFixed(1) : '-'}세`],
       ['개인포상', A.length + '건', `수상자 ${new Set(A.map(a => a.name)).size}명 · ${ylabel()}`],
       ['개인 포상금', man(sum(A, a => a.amount)), '2023년 실적분부터'],
@@ -814,10 +840,10 @@ function viewTeam(){
         <div class="card"><h2>직위 구성</h2>${hbars(counts(mem, p => p.pos, POS))}</div>
         <div class="card"><h2>${BASE.getFullYear()}년 인사발령 <small>${mv.length}건</small></h2>
           ${mv.length ? `<ul class="list team-moves">${mv.map(m => `<li><span class="d">${esc(m.date)}</span><span><b>${esc(m.name)}</b> ${esc(moveChange(m))} <span class="tag">${esc(m.kind)}</span></span></li>`).join('')}</ul>` : '<div class="empty">없음</div>'}</div>
-      </div>` + teamLeaveCard(T) + `<details class="card team-section"><summary>구성원 · 개인포상 <small>${T.n}명 · ${ylabel()}</small></summary>
-      <div class="tablewrap"><table class="team-member-table table-fixed"><thead><tr><th class="col-name">성명</th><th class="col-short">직위</th><th class="col-short">직책</th><th class="col-date">입사일</th><th class="num team-tenure">근속</th><th>최근 발령</th><th class="col-detail">포상내역</th><th class="num col-amount">포상금</th></tr></thead><tbody>
+      </div>` + teamLeaveCard(parent || T.mem.some(person => tkey(person) !== T.k) ? {...T,k:T.k + ' 전체'} : T) + `<details class="card team-section"><summary>구성원 · 개인포상 <small>${T.n}명 · ${ylabel()}</small></summary>
+      <div class="tablewrap"><table class="team-member-table table-fixed"><thead><tr><th class="col-name">성명</th>${parent ? '<th class="col-kind">부서</th>' : ''}<th class="col-short">직위</th><th class="col-short">직책</th><th class="col-date">입사일</th><th class="num team-tenure">근속</th><th>최근 발령</th><th class="col-detail">포상내역</th><th class="num col-amount">포상금</th></tr></thead><tbody>
       ${mem.map(p => { const l = p.awards.filter(yOk);
-        return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="muted w">${esc(p.appointmentHistory.at(-1))}</td>
+        return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td>${parent ? `<td>${esc(p.team)}</td>` : ''}<td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="muted w">${esc(p.appointmentHistory.at(-1))}</td>
         <td class="w aw">${l.length ? [...group(l, a => a.year)].map(([y, g]) => `<div class="team-award-year"><span class="muted">${y}</span><div class="team-award-badges">${g.map(chip).join('')}</div></div>`).join('') : '<span class="muted">-</span>'}</td><td class="num">${won(sum(l, a => a.amount))}</td></tr>`; }).join('')}
       </tbody></table></div>${CAT_LEGEND()}</details>
       ${tsx ? `<div class="grid2">
@@ -835,7 +861,7 @@ function viewTeam(){
   }
   return `<div class="split">
     <div><div class="tablewrap side" style="max-height:740px"><table class="team-picker-table table-fixed"><thead><tr><th>부서</th><th class="num col-short">인원</th><th class="num col-short">포상</th></tr></thead><tbody>
-    ${teams.map(t => `<tr class="click ${t.k === st.team ? 'sel' : ''}" data-team="${esc(t.k)}"><td>${esc(t.team)}<div class="muted" style="font-size:11px">${corpShort(t.corp)}${TS.find(x => TEAMMAP[x.team] === t.k) ? ' · 팀포상' : ''}</div></td><td class="num">${t.n}</td><td class="num">${t.aw || '-'}</td></tr>`).join('')}
+    ${teams.map(t => `<tr class="click${t.k === st.team ? ' sel' : ''}${parents.has(t.k) ? ' team-parent' : childKeys.has(t.k) ? ' team-child' : ''}" data-team="${esc(t.k)}"><td>${esc(t.team)}<div class="muted" style="font-size:11px">${corpShort(t.corp)}${TS.find(x => TEAMMAP[x.team] === t.k) ? ' · 팀포상' : ''}</div></td><td class="num">${t.n}</td><td class="num">${t.aw || '-'}</td></tr>`).join('')}
     </tbody></table></div></div>
     <div>${detail}</div></div>`;
 }
@@ -1200,6 +1226,12 @@ const leaveCompanyKey = name => ({'엘앤비':'디오니엘앤비','디오니L&B
 const leavePersonKey = (company, name) => JSON.stringify([leaveCompanyKey(company), name]);
 const leaveByPerson = group(leaveValid ? leaveRecords : [], row => leavePersonKey(row.company, row.name));
 const leaveTeams = group(D.people, tkey);
+for (const [parent,children] of TEAM_HIERARCHY){
+  if (children.some(child => leaveTeams.has(child))) leaveTeams.set(parent + ' 전체',[parent,...children].flatMap(key => leaveTeams.get(key) || []));
+}
+for (const [source,destination] of TEAM_DISPLAY_GROUPS){
+  if (leaveTeams.has(source)) leaveTeams.set(destination + ' 전체',[...(leaveTeams.get(destination) || []),...leaveTeams.get(source)]);
+}
 const leaveCodeKey = value => String(value ?? '').trim().replace(/^0+(?=\d)/, '');
 
 function leaveRateValue(granted, used, paid){
