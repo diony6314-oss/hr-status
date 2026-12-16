@@ -384,7 +384,7 @@ function teamAncestors(key){
 const TEAM_DISPLAY_GROUPS = new Map([['디오니코리아|영업본부','디오니코리아|디오니코리아']]);
 const teamSelectionKey = key => TEAM_DISPLAY_GROUPS.get(key) ||
   key?.replace(/^디오니엘앤비\|(영업|지원)\s*([12])팀$/, '디오니엘앤비|$1 $2팀')
-    .replace(/^디오니\|프리미엄\s*TF$/i, '디오니|프리미엄 TF')
+    .replace(/^디오니\|프리미엄\s*TF(?:\s*팀)?$/i, '디오니|프리미엄 TF')
     .replace(/^디오니\|프랜차이즈\s*본부$/, '디오니|프랜차이즈본부');
 const teamDisplayKey = person => teamSelectionKey(tkey(person));
 function teamMembership(people){
