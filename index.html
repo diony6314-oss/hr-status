@@ -218,17 +218,20 @@ body.vpay .filters,body.vleave .filters,body.vpromotion .filters,body.vabsence .
   .split .tablewrap.side{max-height:212px!important}  /* 휴대폰: 부서·직원 목록은 3개 정도만 보이고 목록 안에서 스크롤 */
 }
 .phone{white-space:nowrap;font-variant-numeric:tabular-nums}
-.contact-table{--table-min:53rem}
+.contact-table{--table-min:57rem}
 .contact-table th.col-dept{width:max(11%,7.25rem)}
 .contact-table .col-dept{white-space:nowrap}
-.contact-table th.col-short{width:7.5%}
-.contact-table th.col-name{width:9%}
-.contact-table th.col-date{width:11%}
-.contact-table th.col-age{width:6%}
+.contact-table th.col-short{width:6.5%}
+.contact-table th.col-name{width:8%}
+.contact-table th.col-date{width:10%}
+.contact-table th.col-age{width:5%}
 .contact-table th.col-phone{width:12%}
-.contact-table th.col-vehicle{width:25%}
+.contact-table th.col-vehicle{width:31%}
 .contact-table .col-vehicle{padding-inline:20px}
 .contact-table td.col-vehicle{text-align:left}
+@media screen{
+  .contact-table .col-vehicle{white-space:nowrap}
+}
 .contact-table .contact-company-row td{padding:6px 12px;border-top:2px solid var(--accent);background:var(--accent-bg);color:var(--accent);font-weight:700;text-align:left}
 .contact-table .contact-dept-start td{border-top:2px solid #a7b5c4}
 .contact-tools{margin-bottom:12px}
@@ -522,10 +525,23 @@ function staffingLeaveSpans(records){
   return spans;
 }
 
-function viewStaffingOverview(){
+function staffingAsOf(){
   const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const sourceDate = promotionFullDate(D.base)?.start;
-  const asOf = sourceDate && sourceDate < today ? sourceDate : today;
+  return sourceDate && sourceDate < today ? sourceDate : today;
+}
+
+const staffingLongLeave = ({move}) => /휴직|^출산(?:전후)?\s*휴가$/.test(move.kind);
+
+function staffingOnLeave(person, asOf){
+  const key = promotionPersonKey(person.corp,person.name);
+  return promotionPeople.get(key)?.length === 1 && (absencePeople.get(key) || []).some(record =>
+    staffingLongLeave(record) && record.start && record.start <= asOf &&
+    ![record.returned,record.release,record.quit].some(date => date && date <= asOf) && (!record.end || asOf <= record.end));
+}
+
+function viewStaffingOverview(){
+  const asOf = staffingAsOf();
   const monthStart = asOf.slice(0,7) + '-01';
   const end = new Date(Date.parse(asOf) + 30 * 86400000).toISOString().slice(0,10);
   const corp = staffingCompany(st.corp);
@@ -541,13 +557,7 @@ function viewStaffingOverview(){
     if (!employees.has(key)) employees.set(key,person);
   }
   const current = [...employees.values()].filter(p => !corp || staffingCompany(p.corp) === corp);
-  const longLeave = ({move}) => /휴직|^출산(?:전후)?\s*휴가$/.test(move.kind);
-  const absent = new Set(current.filter(person => {
-    const key = promotionPersonKey(person.corp,person.name);
-    return promotionPeople.get(key)?.length === 1 && (absencePeople.get(key) || []).some(record =>
-      longLeave(record) && record.start && record.start <= asOf &&
-      ![record.returned,record.release,record.quit].some(date => date && date <= asOf) && (!record.end || asOf <= record.end));
-  }));
+  const absent = new Set(current.filter(person => staffingOnLeave(person,asOf)));
   const events = new Map();
   const addEvent = (type, value, person, to = '') => {
     const date = promotionFullDate(value)?.start;
@@ -565,7 +575,7 @@ function viewStaffingOverview(){
       if (event.date <= summary.asOf) addEvent(event.type,event.date,{...event,corp:company});
     }
   }
-  const leaveByEmployee = group(absenceRecords.filter(longLeave), ({move}) => promotionPersonKey(move.corp,move.name));
+  const leaveByEmployee = group(absenceRecords.filter(staffingLongLeave), ({move}) => promotionPersonKey(move.corp,move.name));
   for (const records of leaveByEmployee.values()){
     for (const span of staffingLeaveSpans(records)){
       addEvent('휴직·휴가',span.start,span.move);
@@ -904,8 +914,10 @@ function viewPerson(){
 
 function viewContacts(){
   const {query, company, team} = contactFilters;
+  const asOf = staffingAsOf();
   const companyPeople = D.people.filter(p => !company || p.corp === company).map(p => ({
     corp:p.corp, contactOrder:p.contactOrder, phone:p.phone, vehicle:p.vehicle,
+    onLeave:staffingOnLeave(p,asOf),
     name:p.directory?.name ?? p.name, team:p.directory?.team ?? p.team,
     position:p.directory?.position ?? p.pos, role:p.directory?.role ?? p.role,
     birth:p.directory?.birth ?? p.birth, age:p.directory?.age ?? p.age, hire:p.directory?.hire ?? p.hire
@@ -938,7 +950,7 @@ function viewContacts(){
       <tbody>${rows.map((p, index) => {
         const previous = rows[index - 1];
         const companyStart = !company && (!previous || p.corp !== previous.corp);
-        const departmentStart = !team && previous && previous.corp === p.corp && previous.team !== p.team;
+        const departmentStart = !team && !p.onLeave && previous && previous.corp === p.corp && previous.team !== p.team;
         return `${companyStart ? `<tr class="contact-company-row"><td colspan="9">${esc(p.corp) || '법인 미지정'}</td></tr>` : ''}
       <tr${departmentStart ? ' class="contact-dept-start"' : ''}>
         <td class="col-dept">${esc(p.team) || '—'}</td><td>${esc(p.position) || '—'}</td><td>${esc(p.role) || '—'}</td><td>${esc(p.name)}</td>
