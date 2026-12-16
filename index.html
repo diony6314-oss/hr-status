@@ -111,9 +111,24 @@ td.w .chip,td.w .tag,td.aw .chip{max-width:100%;white-space:normal}
 .team-member-table{--table-min:53rem}
 .team-member-table th.team-tenure{width:8rem}
 .award-history-table{--table-min:38rem}
-.team-picker-table{--table-min:0}
-.team-picker-table .team-parent>td:first-child{text-align:left;font-weight:700}
-.team-picker-table .team-child>td:first-child{padding-left:1.25rem;text-align:left}
+.team-tree{max-height:740px}
+.team-tree ul{list-style:none;margin:0;padding:0}
+.team-tree ul[hidden]{display:none}
+.team-tree-row{display:grid;grid-template-columns:minmax(0,1fr) 2.5rem 2.5rem;align-items:center;min-height:35px;padding:0 6px;border-bottom:1px solid var(--line2);font-size:13px}
+.team-tree-head{position:sticky;top:0;z-index:1;background:#f3f5f7;color:var(--sub);font-weight:600}
+.team-tree-row>span:not(:first-child){text-align:center;font-variant-numeric:tabular-nums}
+.team-tree-row.sel{background:var(--accent-bg);font-weight:700}
+.team-tree-label{display:flex;align-items:center;gap:2px;min-width:0}
+.team-tree-label button{background:none;border:0;color:inherit;font:inherit;cursor:pointer}
+.team-tree-label button[data-team]{flex:1;min-width:0;padding:6px 2px;text-align:left;overflow-wrap:anywhere}
+.team-tree-label button[data-team]:hover{text-decoration:underline}
+.team-tree-disclosure{width:22px;min-width:22px;padding:4px 0;text-align:center}
+.team-tree-disclosure::before{content:'›';display:inline-block;font-weight:700}
+.team-tree-disclosure[aria-expanded="true"]::before{transform:rotate(90deg)}
+.team-tree-company{font-weight:700;background:var(--bg)}
+.team-tree-company .team-tree-label>span{padding:6px 2px}
+.team-tree-departments .team-tree-label{margin-left:12px}
+.team-tree-subteams .team-tree-label{margin-left:24px}
 .team-child-links{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:12px}
 .person-pay-table{--table-min:39rem}
 .pay-summary-table{--table-min:34rem}
@@ -356,6 +371,7 @@ const TEAM_HIERARCHY = new Map([
 ]);
 const TEAM_DISPLAY_GROUPS = new Map([['디오니코리아|영업본부','디오니코리아|디오니코리아']]);
 const teamDisplayKey = person => TEAM_DISPLAY_GROUPS.get(tkey(person)) || tkey(person);
+const teamBranchState = new Map();
 /* 팀포상 카드명 → 인사현황 부서 */
 const TEAMMAP = {'전주전북팀':'디오니|전주전북팀','광주전남팀':'디오니|광주전남팀','대전충청팀':'디오니|대전충청팀'};
 
@@ -799,6 +815,33 @@ function viewTeamAwards(){
 }
 
 /* ---------- 팀별 ---------- */
+function teamTree(roots, details, parents, current){
+  const disclosure = (key,label,open) => {
+    const expanded = teamBranchState.get(key) ?? open;
+    return {expanded,button:`<button type="button" class="team-tree-disclosure" data-team-branch="${esc(key)}" aria-expanded="${expanded}" aria-label="${esc(label)} 하위 목록"></button>`};
+  };
+  const row = (label,n,aw,cls = '') => `<div class="team-tree-row ${cls}"><div class="team-tree-label">${label}</div><span>${n}</span><span>${aw || '—'}</span></div>`;
+  const teamItem = (team, companyRow = false) => {
+    const children = parents.get(team.k)?.children || [];
+    const branch = children.length ? disclosure('team:' + team.k,team.team,team.k === current?.k || children.includes(current?.k)) : null;
+    const selected = team.k === current?.k;
+    const label = `<button type="button" data-team="${esc(team.k)}"${selected ? ' aria-current="true"' : ''}>${esc(team.team)}</button>`;
+    const icon = branch?.button || '<span class="team-tree-disclosure" aria-hidden="true"></span>';
+    return `<li>${row(icon + label,team.n,team.aw,`${companyRow ? 'team-tree-company' : ''}${selected ? ' sel' : ''}`)}
+      ${branch ? `<ul class="team-tree-subteams"${branch.expanded ? '' : ' hidden'}>${children.map(key => teamItem(details.get(key))).join('')}</ul>` : ''}</li>`;
+  };
+  const companies = [...group(roots,team => team.corp)];
+  return `<section class="tablewrap side team-tree" aria-label="법인과 팀 선택">
+    ${row('조직','인원','포상','team-tree-head')}
+    <ul>${companies.map(([corp,teams]) => {
+      if (teams.length === 1 && teams[0].team === corp) return teamItem(teams[0],true);
+      const branch = disclosure('corp:' + corp,corp,current?.corp === corp);
+      return `<li>${row(branch.button + `<span>${esc(corp)}</span>`,sum(teams,t => t.n),sum(teams,t => t.aw),'team-tree-company')}
+        <ul class="team-tree-departments"${branch.expanded ? '' : ' hidden'}>${teams.map(team => teamItem(team)).join('')}</ul></li>`;
+    }).join('')}</ul>
+  </section>`;
+}
+
 function viewTeam(){
   const ps = people();
   const TS = teamOk() ? teamStats() : [];
@@ -814,11 +857,10 @@ function viewTeam(){
   }
   const details = new Map([...groups].map(([k,mem]) => [k,{k,corp:k.split('|')[0],team:tname(k),mem,n:mem.length,ten:avg(mem,p => p.tenure),aw:awOf(mem).length}]));
   const childKeys = new Set([...parents.values()].flatMap(parent => parent.children));
-  const teams = [...details.values()].filter(team => !childKeys.has(team.k))
-    .sort((a, b) => a.corp.localeCompare(b.corp) || b.n - a.n)
-    .flatMap(team => [team,...(parents.get(team.k)?.children || []).map(key => details.get(key))]);
+  const roots = [...details.values()].filter(team => !childKeys.has(team.k))
+    .sort((a, b) => a.corp.localeCompare(b.corp) || b.n - a.n);
   const selectedKey = TEAM_DISPLAY_GROUPS.get(st.team) || st.team;
-  st.team = details.has(selectedKey) ? selectedKey : teams[0]?.k;
+  st.team = details.has(selectedKey) ? selectedKey : roots[0]?.k;
   const T = details.get(st.team);
   let detail = '<div class="empty">부서를 선택하세요</div>';
   if (T){
@@ -860,9 +902,7 @@ function viewTeam(){
       <details class="card team-section"><summary>개인포상 유형 <small>${A.length}건</small></summary>${hbars(CATS.map(c => [c, A.filter(a => a.cat === c).length]).filter(e => e[1])) || '<div class="muted">없음</div>'}</details>`;
   }
   return `<div class="split">
-    <div><div class="tablewrap side" style="max-height:740px"><table class="team-picker-table table-fixed"><thead><tr><th>부서</th><th class="num col-short">인원</th><th class="num col-short">포상</th></tr></thead><tbody>
-    ${teams.map(t => `<tr class="click${t.k === st.team ? ' sel' : ''}${parents.has(t.k) ? ' team-parent' : childKeys.has(t.k) ? ' team-child' : ''}" data-team="${esc(t.k)}"><td>${esc(t.team)}<div class="muted" style="font-size:11px">${corpShort(t.corp)}${TS.find(x => TEAMMAP[x.team] === t.k) ? ' · 팀포상' : ''}</div></td><td class="num">${t.n}</td><td class="num">${t.aw || '-'}</td></tr>`).join('')}
-    </tbody></table></div></div>
+    <div>${teamTree(roots,details,parents,T)}</div>
     <div>${detail}</div></div>`;
 }
 
@@ -1978,7 +2018,31 @@ document.addEventListener('click', e => {
     Object.assign(leave, {year:leaveYears[0], company:'', team:teamLeave.dataset.leaveTeam, leaveQuery:'', activeOnly:true});
     st.view = 'leave'; render(); window.scrollTo(0, 0); $('#leaveTitle')?.focus(); saveHist(); return;
   }
-  const t = e.target.closest('[data-team]'); if (t){ st.view = 'team'; st.team = t.dataset.team; render(); toDetail(); saveHist(); return; }
+  const teamBranch = e.target.closest('[data-team-branch]');
+  if (teamBranch){
+    const expanded = teamBranch.getAttribute('aria-expanded') !== 'true';
+    teamBranch.setAttribute('aria-expanded',String(expanded));
+    teamBranch.closest('li').querySelector(':scope > ul').hidden = !expanded;
+    teamBranchState.set(teamBranch.dataset.teamBranch,expanded);
+    return;
+  }
+  const t = e.target.closest('[data-team]');
+  if (t){
+    const previousTree = t.closest('.team-tree');
+    const scroll = previousTree?.scrollTop || 0;
+    st.view = 'team'; st.team = t.dataset.team;
+    teamBranchState.set('corp:' + st.team.split('|')[0],true);
+    for (const [parent,children] of TEAM_HIERARCHY){
+      if (children.includes(st.team)) teamBranchState.set('team:' + parent,true);
+    }
+    render();
+    const tree = $('.team-tree');
+    if (tree && previousTree){
+      tree.scrollTop = scroll;
+      tree.querySelector('[aria-current="true"]')?.focus({preventScroll:true});
+    }
+    toDetail(); saveHist(); return;
+  }
   const p = e.target.closest('[data-person]'); if (p && P[p.dataset.person]){ const inList = !!p.closest('.plist'); st.person = p.dataset.person; st.view = 'person'; if (!inList) st.pq = ''; render(); toDetail(); saveHist(); }
 });
 $('#fCorp').onchange = e => { st.corp = e.target.value; render(); };
