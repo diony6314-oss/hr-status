@@ -92,14 +92,15 @@ td.w .chip,td.w .tag,td.aw .chip{max-width:100%;white-space:normal}
 .team-spend-table{--table-min:29rem}
 .team-award-table,.person-pay-list{--table-min:51rem}
 .roster-table{--table-min:61rem}
-.roster-table th.roster-name{width:5rem}
-.roster-table th.roster-company{width:6.25rem}
-.roster-table th.roster-grade{width:4rem}
-.roster-table th.roster-role{width:4.5rem}
-.roster-table th.roster-hire{width:7.25rem}
-.roster-table th.roster-tenure{width:9rem}
-.roster-table th.roster-pay{width:8.75rem}
-.roster-table th.roster-contact{width:9rem}
+@media screen{
+  .roster-table col{width:calc(var(--column-share) * 100% / var(--roster-weight))}
+  .roster-table col.roster-name,.roster-table col.roster-grade,.roster-table col.roster-role{--column-share:8}
+  .roster-table col.roster-company{--column-share:9}
+  .roster-table col.roster-team{--column-share:15}
+  .roster-table col.roster-hire{--column-share:12}
+  .roster-table col.roster-tenure{--column-share:14}
+  .roster-table col.roster-pay,.roster-table col.roster-contact{--column-share:13}
+}
 .roster-table :is(.roster-hire,.roster-tenure,.roster-pay,.roster-contact){
   padding-inline:14px;
   white-space:nowrap;
@@ -667,7 +668,12 @@ function viewAll(){
 
   <div class="sec" id="s-list">직원 명단 <small>${rows.length}명 · 행 클릭 시 개인별 보기</small></div>
   <div class="card"><h2><span></span><input type="search" id="q" placeholder="성명·부서·직위 검색" value="${esc(st.q)}" style="width:220px"></h2>
-    <div class="tablewrap"><table class="roster-table table-fixed"><thead><tr>
+    <div class="tablewrap"><table class="roster-table table-fixed" style="--roster-weight:${78 + (st.corp ? 0 : 9) + (PAY ? 13 : 0)}">
+    <colgroup>
+      <col class="roster-name">${st.corp ? '' : '<col class="roster-company">'}<col class="roster-team">
+      <col class="roster-grade"><col class="roster-role"><col class="roster-hire"><col class="roster-tenure">
+      ${PAY ? '<col class="roster-pay">' : ''}<col class="roster-contact">
+    </colgroup><thead><tr>
       ${th('name','성명','roster-name')}${st.corp ? '' : th('corp','법인','roster-company')}${th('team','부서')}
       ${th('pos','직위','roster-grade')}${th('role','직책','roster-role')}${th('hire','입사일','roster-hire')}
       ${th('tenure','근속','roster-tenure')}${PAY ? th('pay','2026 급여','roster-pay') : ''}<th scope="col" class="roster-contact">연락처</th>
