@@ -235,19 +235,19 @@ body.vpay .filters,body.vleave .filters,body.vpromotion .filters,body.vabsence .
   .split .tablewrap.side{max-height:212px!important}  /* 휴대폰: 부서·직원 목록은 3개 정도만 보이고 목록 안에서 스크롤 */
 }
 .phone{white-space:nowrap;font-variant-numeric:tabular-nums}
-.contact-table{--table-min:57rem}
-.contact-table th.col-dept{width:max(11%,7.25rem)}
+.contact-table{--table-min:61rem}
+.contact-table :is(th,td){padding-inline:5px}
+.contact-table th.col-dept{width:max(9%,7rem)}
 .contact-table .col-dept{white-space:nowrap}
-.contact-table th.col-short{width:6.5%}
-.contact-table th.col-name{width:8%}
-.contact-table th.col-date{width:10%}
-.contact-table th.col-age{width:5%}
-.contact-table th.col-phone{width:12%}
-.contact-table th.col-vehicle{width:31%}
-.contact-table .col-vehicle{padding-inline:20px}
+.contact-table th.col-short{width:5.5%}
+.contact-table th.col-name{width:7%}
+.contact-table th.col-date{width:9.5%}
+.contact-table th.col-age{width:4.5%}
+.contact-table th.col-phone{width:11.5%}
+.contact-table .col-vehicle{padding-inline:8px}
 .contact-table td.col-vehicle{text-align:left}
 @media screen{
-  .contact-table .col-vehicle{white-space:nowrap}
+  .contact-vehicle-line{white-space:nowrap}
 }
 .contact-table .contact-company-row td{padding:6px 12px;border-top:2px solid var(--accent);background:var(--accent-bg);color:var(--accent);font-weight:700;text-align:left}
 .contact-table .contact-dept-start td{border-top:2px solid #a7b5c4}
@@ -1037,6 +1037,12 @@ function viewPerson(){
     <div>${detail}</div></div>`;
 }
 
+function contactVehicleLines(value){
+  return String(value ?? '').replace(/\r\n?/g,'\n')
+    .replace(/\n[ \t]*(?=\(?LPG\b)/gi,' ')
+    .split(/\n+|[ \t]+\/[ \t]+/).map(line => line.trim()).filter(Boolean);
+}
+
 function viewContacts(){
   const {query, company, team} = contactFilters;
   const asOf = staffingAsOf();
@@ -1080,7 +1086,8 @@ function viewContacts(){
       <tr${departmentStart ? ' class="contact-dept-start"' : ''}>
         <td class="col-dept">${esc(p.team) || '—'}</td><td>${esc(p.position) || '—'}</td><td>${esc(p.role) || '—'}</td><td>${esc(p.name)}</td>
         <td class="num">${esc(p.birth) || '—'}</td><td class="num">${esc(p.age) || '—'}</td><td class="num">${esc(p.hire) || '—'}</td>
-        <td class="phone">${esc(p.phone) || '—'}</td><td class="col-vehicle">${esc(p.vehicle) || '—'}</td>
+        <td class="phone">${esc(p.phone) || '—'}</td><td class="col-vehicle">${contactVehicleLines(p.vehicle)
+          .map(line => `<div class="contact-vehicle-line">${esc(line)}</div>`).join('') || '—'}</td>
       </tr>`;
       }).join('') || '<tr><td colspan="9" class="empty">검색 결과가 없습니다.</td></tr>'}</tbody>
     </table></div>
