@@ -90,7 +90,22 @@ td.w .chip,td.w .tag,td.aw .chip{max-width:100%;white-space:normal}
 .overview-ranks{--table-min:19rem}
 .team-budget-table{--table-min:23rem}
 .team-spend-table{--table-min:29rem}
-.team-award-table,.roster-table,.person-pay-list{--table-min:51rem}
+.team-award-table,.person-pay-list{--table-min:51rem}
+.roster-table{--table-min:61rem}
+.roster-table th.roster-name{width:5rem}
+.roster-table th.roster-company{width:6.25rem}
+.roster-table th.roster-grade{width:4rem}
+.roster-table th.roster-role{width:4.5rem}
+.roster-table th.roster-hire{width:7.25rem}
+.roster-table th.roster-tenure{width:9rem}
+.roster-table th.roster-pay{width:8.75rem}
+.roster-table th.roster-contact{width:9rem}
+.roster-table :is(.roster-hire,.roster-tenure,.roster-pay,.roster-contact){
+  padding-inline:14px;
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+.roster-table :is(.roster-name,.roster-company,.roster-grade,.roster-role){padding-inline:6px}
 .move-table{--table-min:42rem}
 .team-member-table{--table-min:53rem}
 .team-member-table th.team-tenure{width:8rem}
@@ -254,6 +269,8 @@ body.v-overview #fYearLabel{display:none}
   .card,.kpi{break-inside:avoid}
   table{min-width:0}
   .table-fixed{table-layout:auto}
+  .roster-table .roster-contact-value{display:none}
+  .roster-table .roster-contact:has(.roster-contact-value)::after{content:'—'}
   body.print-leave-usage header,
   body.print-leave-usage #app :not(:has(#leaveUsagePanel)):not(#leaveUsagePanel):not(#leaveUsagePanel *),
   body.print-leave-usage .leave-usage-actions{display:none}
@@ -650,8 +667,20 @@ function viewAll(){
 
   <div class="sec" id="s-list">직원 명단 <small>${rows.length}명 · 행 클릭 시 개인별 보기</small></div>
   <div class="card"><h2><span></span><input type="search" id="q" placeholder="성명·부서·직위 검색" value="${esc(st.q)}" style="width:220px"></h2>
-    <div class="tablewrap"><table class="roster-table table-fixed"><thead><tr>${th('name','성명','col-name')}${st.corp ? '' : th('corp','법인')}${th('team','부서')}${th('pos','직위')}${th('role','직책')}${th('hire','입사일','col-date')}${th('tenure','근속','num col-name')}${PAY ? th('pay','2026 급여','num col-amount') : ''}</tr></thead><tbody>
-    ${rows.map(p => `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td>${st.corp ? '' : `<td>${esc(p.corp)}</td>`}<td>${esc(p.team)}</td><td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td>${PAY ? `<td class="num">${won(p.pay)}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${(st.corp ? 6 : 7) + Number(Boolean(PAY))}" class="empty">없음</td></tr>`}
+    <div class="tablewrap"><table class="roster-table table-fixed"><thead><tr>
+      ${th('name','성명','roster-name')}${st.corp ? '' : th('corp','법인','roster-company')}${th('team','부서')}
+      ${th('pos','직위','roster-grade')}${th('role','직책','roster-role')}${th('hire','입사일','roster-hire')}
+      ${th('tenure','근속','roster-tenure')}${PAY ? th('pay','2026 급여','roster-pay') : ''}<th scope="col" class="roster-contact">연락처</th>
+    </tr></thead><tbody>
+    ${rows.map(p => {
+      const phone = String(p.phone ?? '').trim();
+      return `<tr class="click" data-person="${esc(p.name)}">
+      <td class="roster-name">${esc(p.name)}</td>${st.corp ? '' : `<td class="roster-company">${esc(p.corp)}</td>`}<td>${esc(p.team)}</td>
+      <td class="roster-grade">${esc(p.pos)}</td><td class="roster-role">${esc(p.role)}</td><td class="roster-hire">${esc(p.hire)}</td>
+      <td class="roster-tenure">${esc(p.tenureText)}</td>${PAY ? `<td class="roster-pay">${won(p.pay)}</td>` : ''}
+      <td class="roster-contact">${phone ? `<span class="roster-contact-value">${esc(phone)}</span>` : '—'}</td>
+    </tr>`;
+    }).join('') || `<tr><td colspan="${(st.corp ? 7 : 8) + Number(Boolean(PAY))}" class="empty">없음</td></tr>`}
     </tbody></table></div></div> `;
 }
 
