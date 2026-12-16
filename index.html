@@ -367,7 +367,7 @@ const moveChange = move => [move.before, move.after]
 const tkey = p => p.corp + '|' + p.team;
 const tname = k => k.split('|')[1];
 const TEAM_HIERARCHY = new Map([
-  ['디오니','영업본부',['영업예비','영업전략팀','전주전북팀','광주전남팀','대전충청팀','영업지원부']],
+  ['디오니','영업본부',['영업예비','영업전략팀','전주전북팀','광주전남팀','대전충청팀','영업지원부','프리미엄 TF','프랜차이즈본부']],
   ['디오니','경영본부',['관리부','시설부','시설지원부','구매총무부','총무부','기획실']],
   ['디오니엘앤비','영업본부',['영업 1팀','영업 2팀','구매부']],
   ['디오니엘앤비','경영본부',['지원부','관리부','총무부']],
@@ -381,7 +381,9 @@ function teamAncestors(key){
 }
 const TEAM_DISPLAY_GROUPS = new Map([['디오니코리아|영업본부','디오니코리아|디오니코리아']]);
 const teamSelectionKey = key => TEAM_DISPLAY_GROUPS.get(key) ||
-  key?.replace(/^디오니엘앤비\|(영업|지원)\s*([12])팀$/, '디오니엘앤비|$1 $2팀');
+  key?.replace(/^디오니엘앤비\|(영업|지원)\s*([12])팀$/, '디오니엘앤비|$1 $2팀')
+    .replace(/^디오니\|프리미엄\s*TF$/i, '디오니|프리미엄 TF')
+    .replace(/^디오니\|프랜차이즈\s*본부$/, '디오니|프랜차이즈본부');
 const teamDisplayKey = person => teamSelectionKey(tkey(person));
 function teamMembership(people){
   const direct = group(people,teamDisplayKey);
