@@ -120,8 +120,8 @@ td.w .chip,td.w .tag,td.aw .chip{max-width:100%;white-space:normal}
 .team-tree-row.sel{background:var(--accent-bg);font-weight:700}
 .team-tree-label{display:flex;align-items:center;gap:2px;min-width:0}
 .team-tree-label button{background:none;border:0;color:inherit;font:inherit;cursor:pointer}
-.team-tree-label button[data-team]{flex:1;min-width:0;padding:6px 2px;text-align:left;overflow-wrap:anywhere}
-.team-tree-label button[data-team]:hover{text-decoration:underline}
+.team-tree-label button:is([data-team],[data-person]){flex:1;min-width:0;padding:6px 2px;text-align:left;overflow-wrap:anywhere}
+.team-tree-label button:is([data-team],[data-person]):hover{text-decoration:underline}
 .team-tree-disclosure{width:22px;min-width:22px;padding:4px 0;text-align:center}
 .team-tree-disclosure::before{content:'›';display:inline-block;font-weight:700}
 .team-tree-disclosure[aria-expanded="true"]::before{transform:rotate(90deg)}
@@ -130,6 +130,10 @@ td.w .chip,td.w .tag,td.aw .chip{max-width:100%;white-space:normal}
 .team-tree-departments .team-tree-label{margin-left:12px}
 .team-tree-subteams .team-tree-label{margin-left:24px}
 .team-tree-subteams .team-tree-subteams .team-tree-label{margin-left:36px}
+.person-tree .team-tree-row{grid-template-columns:minmax(0,1fr) 2.5rem}
+.person-tree-members .team-tree-label{padding-left:12px}
+.person-tree button.team-tree-caption{display:flex;align-items:center;gap:5px;width:100%;text-align:left;overflow-wrap:anywhere}
+.person-tree .team-tree-caption::before{width:17px;flex:none;text-align:center}
 .team-child-links{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:12px}
 .person-pay-table{--table-min:39rem}
 .pay-summary-table{--table-min:34rem}
@@ -159,11 +163,6 @@ td.w .chip,td.w .tag,td.aw .chip{max-width:100%;white-space:normal}
 .empty{color:var(--mute);padding:24px;text-align:center}
 .split{display:grid;grid-template-columns:290px 1fr;gap:16px;align-items:start}
 .split>div{min-width:0}
-.plist{max-height:680px;overflow:auto;border:1px solid var(--line);border-radius:4px;background:#fff}
-.plist div{padding:8px 12px;border-bottom:1px solid var(--line2);cursor:pointer;display:flex;justify-content:space-between;gap:8px}
-.plist div:hover{background:#f7f9fb}
-.plist div.on{background:var(--accent-bg);font-weight:600}
-.plist .m{color:var(--mute);font-size:12px;font-weight:400}
 .profile{display:flex;gap:32px;flex-wrap:wrap}
 .profile .name{font-size:22px;font-weight:700}
 .profile dl{display:grid;grid-template-columns:auto auto;gap:3px 14px;margin:0;font-size:13px}
@@ -232,7 +231,6 @@ body.vpay .filters,body.vleave .filters,body.vpromotion .filters,body.vabsence .
   .kpis,.leave-kpis,.leave-kpis.with-allowance{grid-template-columns:repeat(2,1fr)} .grid2,.split{grid-template-columns:1fr}
   header,.filters,main{padding-left:16px;padding-right:16px}
   header{position:static} nav .jump{display:none}
-  .plist{max-height:135px}
   .leave-usage-panel{scroll-margin-top:12px}
   .split .tablewrap.side{max-height:212px!important}  /* 휴대폰: 부서·직원 목록은 3개 정도만 보이고 목록 안에서 스크롤 */
 }
@@ -288,7 +286,7 @@ body.v-overview #fYearLabel{display:none}
 .team-leave-brief .leave-details{margin-left:auto}
 #s-team-workshop{scroll-margin-top:130px}
 @media print{
-  header{position:static} header nav,.filters{display:none} body{background:#fff} .tablewrap,.plist{max-height:none;overflow:visible}
+  header{position:static} header nav,.filters{display:none} body{background:#fff} .tablewrap{max-height:none;overflow:visible}
   .card,.kpi{break-inside:avoid}
   table{min-width:0}
   .table-fixed{table-layout:auto}
@@ -366,6 +364,10 @@ const moveChange = move => [move.before, move.after]
   .map(value => String(value ?? '').trim()).filter(value => value && !/^[-–—]+$/.test(value)).join(' → ');
 const tkey = p => p.corp + '|' + p.team;
 const tname = k => k.split('|')[1];
+const TEAM_COMPANY_ORDER = new Map([
+  '디오니','디오니엘앤비','디오니스토어','디오니카페','디오니코리아',
+].map((company,index) => [company,index]));
+const teamCompanyRank = company => TEAM_COMPANY_ORDER.get(staffingCompany(company)) ?? TEAM_COMPANY_ORDER.size;
 const TEAM_HIERARCHY = new Map([
   ['디오니','영업본부',['영업예비','영업전략팀','전주전북팀','광주전남팀','대전충청팀','영업지원부','프리미엄 TF','프랜차이즈본부']],
   ['디오니','경영본부',['관리부','시설부','시설지원부','구매총무부','총무부','기획실']],
@@ -405,6 +407,7 @@ function teamMembership(people){
   return {groups,parents};
 }
 const teamBranchState = new Map();
+const personBranchState = new Map();
 /* 팀포상 카드명 → 인사현황 부서 */
 const TEAMMAP = {'전주전북팀':'디오니|전주전북팀','광주전남팀':'디오니|광주전남팀','대전충청팀':'디오니|대전충청팀'};
 
@@ -848,29 +851,47 @@ function viewTeamAwards(){
 }
 
 /* ---------- 팀별 ---------- */
-function teamTree(roots, details, parents, current){
+function organizationTeams(people){
+  const {groups,parents} = teamMembership(people);
+  const details = new Map([...groups].map(([k,mem]) => [k,{k,corp:k.split('|')[0],team:tname(k),mem,n:mem.length}]));
+  const childKeys = new Set([...parents.values()].flatMap(parent => parent.children));
+  const roots = [...details.values()].filter(team => !childKeys.has(team.k))
+    .sort((a, b) => teamCompanyRank(a.corp) - teamCompanyRank(b.corp) || a.corp.localeCompare(b.corp) || b.n - a.n);
+  return {details,parents,roots};
+}
+
+function teamTree({roots,details,parents}, current, personMode = false){
+  const branchState = personMode ? personBranchState : teamBranchState;
+  const currentPerson = personMode ? P[st.person] : null;
+  const directMembers = personMode ? group(roots.flatMap(team => team.mem),teamDisplayKey) : null;
   const activePath = new Set([current?.k,...teamAncestors(current?.k)]);
-  const disclosure = (key,label,open) => {
-    const expanded = teamBranchState.get(key) ?? open;
-    return {expanded,button:`<button type="button" class="team-tree-disclosure" data-team-branch="${esc(key)}" aria-expanded="${expanded}" aria-label="${esc(label)} 하위 목록"></button>`};
+  const disclosure = (key,label,open,showLabel = personMode) => {
+    const expanded = (personMode && st.pq) ? true : (branchState.get(key) ?? open);
+    return {expanded,button:`<button type="button" class="team-tree-disclosure${showLabel ? ' team-tree-caption' : ''}" data-team-branch="${esc(key)}" aria-expanded="${expanded}" aria-label="${esc(label)} 하위 목록">${showLabel ? `<span>${esc(label)}</span>` : ''}</button>`};
   };
-  const row = (label,n,aw,cls = '') => `<div class="team-tree-row ${cls}"><div class="team-tree-label">${label}</div><span>${n}</span><span>${aw || '—'}</span></div>`;
+  const row = (label,n,aw,cls = '') => `<div class="team-tree-row ${cls}"><div class="team-tree-label">${label}</div><span>${n}</span>${personMode ? '' : `<span>${aw || '—'}</span>`}</div>`;
   const teamItem = (team, companyRow = false) => {
     const children = parents.get(team.k)?.children || [];
-    const branch = children.length ? disclosure('team:' + team.k,team.team,activePath.has(team.k)) : null;
-    const selected = team.k === current?.k;
-    const label = `<button type="button" data-team="${esc(team.k)}"${selected ? ' aria-current="true"' : ''}>${esc(team.team)}</button>`;
+    const members = directMembers?.get(team.k) || [];
+    const branch = children.length || members.length ? disclosure('team:' + team.k,team.team,activePath.has(team.k)) : null;
+    const selected = !personMode && team.k === current?.k;
+    const label = personMode ? '' :
+      `<button type="button" data-team="${esc(team.k)}"${selected ? ' aria-current="true"' : ''}>${esc(team.team)}</button>`;
     const icon = branch?.button || '<span class="team-tree-disclosure" aria-hidden="true"></span>';
-    return `<li>${row(icon + label,team.n,team.aw,`${companyRow ? 'team-tree-company' : ''}${selected ? ' sel' : ''}`)}
-      ${branch ? `<ul class="team-tree-subteams"${branch.expanded ? '' : ' hidden'}>${children.map(key => teamItem(details.get(key))).join('')}</ul>` : ''}</li>`;
+    return `<li>${row(icon + label,team.n,personMode ? 0 : awOf(team.mem).length,`${companyRow ? 'team-tree-company' : ''}${selected ? ' sel' : ''}`)}
+      ${branch ? `<ul class="team-tree-subteams"${branch.expanded ? '' : ' hidden'}>${children.map(key => teamItem(details.get(key))).join('')}${members.map(person => {
+        const active = person === currentPerson;
+        const button = `<button type="button" data-person="${esc(person.name)}"${active ? ' aria-current="true"' : ''}>${esc(person.name)}</button>`;
+        return `<li class="person-tree-members">${row(button,esc(person.pos),'',active ? 'sel' : '')}</li>`;
+      }).join('')}</ul>` : ''}</li>`;
   };
   const companies = [...group(roots,team => team.corp)];
-  return `<section class="tablewrap side team-tree" aria-label="법인과 팀 선택">
+  return `<section class="tablewrap side team-tree${personMode ? ' person-tree' : ''}" aria-label="${personMode ? '직원 선택' : '법인과 팀 선택'}">
     ${row('조직','인원','포상','team-tree-head')}
     <ul>${companies.map(([corp,teams]) => {
       if (teams.length === 1 && teams[0].team === corp) return teamItem(teams[0],true);
       const branch = disclosure('corp:' + corp,corp,current?.corp === corp);
-      return `<li>${row(branch.button + `<span>${esc(corp)}</span>`,sum(teams,t => t.n),sum(teams,t => t.aw),'team-tree-company')}
+      return `<li>${row(branch.button + (personMode ? '' : `<span>${esc(corp)}</span>`),sum(teams,t => t.n),personMode ? 0 : sum(teams,t => awOf(t.mem).length),'team-tree-company')}
         <ul class="team-tree-departments"${branch.expanded ? '' : ' hidden'}>${teams.map(team => teamItem(team)).join('')}</ul></li>`;
     }).join('')}</ul>
   </section>`;
@@ -879,11 +900,8 @@ function teamTree(roots, details, parents, current){
 function viewTeam(){
   const ps = people();
   const TS = teamOk() ? teamStats() : [];
-  const {groups,parents} = teamMembership(ps);
-  const details = new Map([...groups].map(([k,mem]) => [k,{k,corp:k.split('|')[0],team:tname(k),mem,n:mem.length,ten:avg(mem,p => p.tenure),aw:awOf(mem).length}]));
-  const childKeys = new Set([...parents.values()].flatMap(parent => parent.children));
-  const roots = [...details.values()].filter(team => !childKeys.has(team.k))
-    .sort((a, b) => a.corp.localeCompare(b.corp) || b.n - a.n);
+  const organization = organizationTeams(ps);
+  const {details,parents,roots} = organization;
   const selectedKey = teamSelectionKey(st.team);
   st.team = details.has(selectedKey) ? selectedKey : roots[0]?.k;
   const T = details.get(st.team);
@@ -899,7 +917,7 @@ function viewTeam(){
     detail = `<div class="sec">${esc(T.team)} <small>${esc(T.corp)}</small></div>
     ${parent ? `<div class="team-child-links">${parent.leads.map(p => `<strong>총괄 ${esc(p.name)} ${esc(p.pos)}</strong>`).join('')}
       ${parent.children.map(key => `<button type="button" class="staffing-link" data-team="${esc(key)}">${esc(tname(key))} ${details.get(key).n}명</button>`).join('')}</div>` : ''}` + kpis([
-      ['인원', T.n + '명', `평균 근속 ${yrs(T.ten)} · 평균 ${avg(mem, p => p.age) ? avg(mem, p => p.age).toFixed(1) : '-'}세`],
+      ['인원', T.n + '명', `평균 근속 ${yrs(avg(mem,p => p.tenure))} · 평균 ${avg(mem, p => p.age) ? avg(mem, p => p.age).toFixed(1) : '-'}세`],
       ['개인포상', A.length + '건', `수상자 ${new Set(A.map(a => a.name)).size}명 · ${ylabel()}`],
       ['개인 포상금', man(sum(A, a => a.amount)), '2023년 실적분부터'],
       ['2026 팀포상', tsx ? man(tsx.budget) : '-', tsx ? `사용 ${man(tsx.used)} · 잔액 ${man(tsx.budget - tsx.used)} · ${pct(tsx.used, tsx.budget)}` : '팀포상(카드) 대상 아님'],
@@ -927,7 +945,7 @@ function viewTeam(){
       <details class="card team-section"><summary>개인포상 유형 <small>${A.length}건</small></summary>${hbars(CATS.map(c => [c, A.filter(a => a.cat === c).length]).filter(e => e[1])) || '<div class="muted">없음</div>'}</details>`;
   }
   return `<div class="split">
-    <div>${teamTree(roots,details,parents,T)}</div>
+    <div>${teamTree(organization,T)}</div>
     <div>${detail}</div></div>`;
 }
 
@@ -965,10 +983,15 @@ function payCard(p){
     <div class="note">지급총액은 기본급·수당·상여 등 지급항목 합계(공제 전). 2026년은 ${esc(PAY.lastLabel)}까지 누적이라 전년 대비는 월평균으로 비교합니다. * 표시는 입사·휴직·퇴사 등으로 일부 월만 지급된 해이며, 이 해가 걸린 전년 대비는 회색으로 표시합니다. 기본급은 해당 연도 최고 월 기본급.${ys.some(y => y.src) ? ' 여러 법인에서 나눠 받은 해는 합산하고 아래 작은 글씨로 지급법인별 금액을 표시합니다(같은 달 동시 지급이면 기본급도 합산).' : ''}</div></div>`;
 }
 function viewPerson(){
-  const list = people().filter(p => !st.pq || (p.name + p.team + p.code).includes(st.pq))
-    .sort((a, b) => a.corp.localeCompare(b.corp) || a.team.localeCompare(b.team) || POS.indexOf(a.pos) - POS.indexOf(b.pos) || a.name.localeCompare(b.name));
-  if (!st.person || !P[st.person]) st.person = list[0]?.name;
-  const p = P[st.person];
+  const query = st.pq.toLowerCase();
+  const list = people().filter(p => !query ||
+    [p.name,p.team,tname(teamDisplayKey(p)),p.code].some(value => String(value ?? '').toLowerCase().includes(query)))
+    .sort((a, b) => teamCompanyRank(a.corp) - teamCompanyRank(b.corp) || a.corp.localeCompare(b.corp) ||
+      a.team.localeCompare(b.team) || POS.indexOf(a.pos) - POS.indexOf(b.pos) || a.name.localeCompare(b.name));
+  const organization = organizationTeams(list);
+  const p = list.find(person => person.name === st.person) || list[0];
+  if (!query || p) st.person = p?.name;
+  const team = p && organization.details.get(teamDisplayKey(p));
   let detail = '<div class="empty">직원을 선택하세요</div>';
   if (p){
     const l = p.awards.filter(yOk);
@@ -998,8 +1021,8 @@ function viewPerson(){
   }
   return `<div class="split">
     <div><input type="search" id="pq" placeholder="성명·부서·코드 검색" value="${esc(st.pq)}" style="width:100%;margin-bottom:8px">
-    <div class="plist">${list.map(x => `<div class="${x.name === st.person ? 'on' : ''}" data-person="${esc(x.name)}"><span>${esc(x.name)} <span class="m">${esc(x.pos)}</span></span><span class="m">${st.corp ? '' : corpShort(x.corp) + ' · '}${esc(x.team)}</span></div>`).join('') || '<div class="empty">없음</div>'}</div>
-    <div class="note">${list.length}명 · 법인·부서·직위 순</div></div>
+    ${list.length ? teamTree(organization,team,true) : '<div class="empty">검색 결과가 없습니다.</div>'}
+    <div class="note">${list.length}명</div></div>
     <div>${detail}</div></div>`;
 }
 
@@ -2046,7 +2069,8 @@ document.addEventListener('click', e => {
     const expanded = teamBranch.getAttribute('aria-expanded') !== 'true';
     teamBranch.setAttribute('aria-expanded',String(expanded));
     teamBranch.closest('li').querySelector(':scope > ul').hidden = !expanded;
-    teamBranchState.set(teamBranch.dataset.teamBranch,expanded);
+    const inPersonTree = teamBranch.closest('.person-tree');
+    if (!inPersonTree || !st.pq) (inPersonTree ? personBranchState : teamBranchState).set(teamBranch.dataset.teamBranch,expanded);
     return;
   }
   const t = e.target.closest('[data-team]');
@@ -2064,7 +2088,25 @@ document.addEventListener('click', e => {
     }
     toDetail(); saveHist(); return;
   }
-  const p = e.target.closest('[data-person]'); if (p && P[p.dataset.person]){ const inList = !!p.closest('.plist'); st.person = p.dataset.person; st.view = 'person'; if (!inList) st.pq = ''; render(); toDetail(); saveHist(); }
+  const p = e.target.closest('[data-person]');
+  if (p && P[p.dataset.person]){
+    const previousTree = p.closest('.person-tree');
+    const scroll = previousTree?.scrollTop || 0;
+    const person = P[p.dataset.person];
+    const key = teamDisplayKey(person);
+    st.person = person.name;
+    st.view = 'person';
+    if (!previousTree) st.pq = '';
+    personBranchState.set('corp:' + person.corp,true);
+    for (const branch of [key,...teamAncestors(key)]) personBranchState.set('team:' + branch,true);
+    render();
+    const tree = $('.person-tree');
+    if (tree && previousTree){
+      tree.scrollTop = scroll;
+      tree.querySelector('[aria-current="true"]')?.focus({preventScroll:true});
+    }
+    toDetail(); saveHist();
+  }
 });
 $('#fCorp').onchange = e => { st.corp = e.target.value; render(); };
 $('#fYear').onchange = e => { keepScroll(() => st.year = e.target.value); };
