@@ -529,6 +529,11 @@ function staffingInputRows(label){
 function viewRecruiting(corp){
   const input = staffingInputRows('채용현황 입력 연결');
   const link = staffingInputLink(input.url,'채용현황 입력');
+  const interviewLink = staffingInputLink('https://docs.google.com/spreadsheets/d/19SNa2wSu3fXmI5-MMr_Njs_m-fMWIzoxXBin0gNzkVU/edit#gid=1393820181','면접 시트');
+  const interviews = Array.isArray(D.interviews) ? D.interviews
+    .filter(slot => !corp || staffingCompany(slot.company) === corp)
+    .sort((a,b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99') ||
+      teamCompanyRank(a.company) - teamCompanyRank(b.company) || a.role.localeCompare(b.role,'ko')) : null;
   const rows = input.rows.filter(([company,team,category,required,confirmed,status]) =>
     STAFFING_COMPANIES.includes(company) && (!corp || company === corp) && team && category && status &&
     /^\d+$/.test(required) && Number(required) > 0 && (!confirmed || /^\d+$/.test(confirmed)) && Number(confirmed || 0) <= Number(required));
@@ -537,6 +542,12 @@ function viewRecruiting(corp){
       ${rows.map(([company,team,category,required,confirmed,status,date,memo]) => `<tr><td>${esc(company)}</td><td>${esc(team)}</td><td>${esc(category)}</td><td>${required}명</td><td>${confirmed ? `${confirmed}명` : '—'}</td><td>${confirmed ? `${Number(required) - Number(confirmed)}명` : '—'}</td><td>${esc(status)}</td><td>${esc(date || '—')}</td><td class="w">${esc(memo || '—')}</td></tr>`).join('')}
     </tbody></table></div>` : '<div class="empty">등록된 채용 계획이 없습니다.</div>'}
     <p class="note">예비 인력 확보와 결원 충원은 별도 구분으로 표시합니다. 입사 확정 인원을 입력하면 남은 인원이 계산됩니다.</p>
+  </div>
+  <div class="card staffing-block"><h2>면접 예정 <small>${interviews ? `${sum(interviews,slot => slot.count)}명 · ` : ''}${interviewLink}</small></h2>
+    ${interviews?.length ? `<div class="tablewrap"><table class="table-fixed" aria-label="면접 예정">
+      <thead><tr><th>면접일</th><th>시간</th><th>사업장</th><th>지원 직무</th><th>예정 인원</th></tr></thead>
+      <tbody>${interviews.map(slot => `<tr><td>${esc(slot.date)}</td><td>${esc(slot.time || '—')}</td><td>${esc(staffingCompany(slot.company))}</td><td>${esc(slot.role)}</td><td>${slot.count}명</td></tr>`).join('')}</tbody>
+    </table></div>` : `<div class="empty">${interviews ? '예정된 면접이 없습니다.' : '면접 일정을 불러올 수 없습니다. 면접 시트에서 확인할 수 있습니다.'}</div>`}
   </div>`;
 }
 
