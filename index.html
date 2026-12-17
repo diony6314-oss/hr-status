@@ -2159,7 +2159,6 @@ render();
 }
 
 /* ---------- 접속 비밀번호 ---------- */
-const TK = 'hr_gate_token';
 const gEl = id => document.getElementById(id);
 function gateShow(msg){
   document.body.classList.add('locked'); gEl('gate').hidden = false;
@@ -2168,32 +2167,34 @@ function gateShow(msg){
   const i = gEl('gpw'); i.value = ''; i.focus();
 }
 function gateLoad(code){
-  let token = '';
-  try { token = code ? '' : (localStorage.getItem(TK) || ''); } catch (e) {}
-  if (!code && !token){ gateShow(''); return; }
+  if (!code || gEl('gbtn').disabled) return;
+  gEl('gpw').value = '';
   gEl('gate').hidden = false; gEl('gbtn').disabled = true; gEl('gbtn').textContent = '불러오는 중…'; gEl('gmsg').textContent = '';
-  // 저장된 접속 정보로 자동 접속하는 동안에는 비밀번호 칸을 숨김 (실패하면 gateShow가 다시 보여줌)
-  if (!code){ gEl('gpw').hidden = gEl('gbtn').hidden = true; gEl('gsub').textContent = '이전 접속 정보로 여는 중…'; }
-  fetchData(code || '', token).then(r => {
+  fetchData(code).then(r => {
     if (r && r.data){
-      try { localStorage.setItem(TK, r.token); } catch (e) {}
       gEl('gate').hidden = true; document.body.classList.remove('locked');
       boot(JSON.parse(r.data));
     } else {
-      if (!code){ try { localStorage.removeItem(TK); } catch (e) {} }
       gateShow(r && r.error);
     }
   }).catch(e => gateShow('불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요. (' + (e && e.message || e) + ')'));
 }
 // Apps Script 안에서 열리면 google.script.run, GitHub Pages에서 열리면 웹앱 주소로 직접 요청
 const API = 'https://script.google.com/macros/s/AKfycbwHftTxw4KMthdFxzTcvdxi63g0jum2YYV77zs9kcBfJyHWx8ehQs07Z8kYDmBvW7u5/exec';
-function fetchData(code, token){
+function fetchData(code){
   if (typeof google !== 'undefined' && google.script && google.script.run)
-    return new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler(no).getData(code, token));
-  return fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ code, token }) }).then(r => r.json());
+    return new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler(no).getData(code, ''));
+  return fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ code, token: '' }) }).then(r => r.json());
 }
 gEl('gform').addEventListener('submit', e => { e.preventDefault(); const v = gEl('gpw').value.trim(); if (v) gateLoad(v); });
-gateLoad('');
+try { localStorage.removeItem('hr_gate_token'); } catch (e) {}
+gateShow('');
+window.addEventListener('pageshow', e => {
+  if (e.persisted){
+    gateShow('');
+    window.location.reload();
+  }
+});
 </script>
 </body>
 </html>
