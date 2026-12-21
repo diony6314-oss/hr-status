@@ -540,11 +540,22 @@ function viewRecruiting(corp){
   const rows = input.rows.filter(([company,team,category,required,confirmed,status]) =>
     STAFFING_COMPANIES.includes(company) && (!corp || company === corp) && team && category && status &&
     /^\d+$/.test(required) && Number(required) > 0 && (!confirmed || /^\d+$/.test(confirmed)) && Number(confirmed || 0) <= Number(required));
+  const recruitingKey = (company, role) => JSON.stringify([staffingCompany(company), role.replace(/\s/g,'')]);
+  const plansByRole = group(rows, ([company,role]) => recruitingKey(company,role));
+  const startsByRole = group(scheduledStarts || [], slot => recruitingKey(slot.company,slot.role));
   return `<div class="sec" id="s-recruiting">채용현황 <small>${link}</small></div><div class="card staffing-block">
     ${rows.length ? `<div class="tablewrap"><table class="recruiting-table"><thead><tr><th>사업장</th><th>부서·직무</th><th>채용 구분</th><th>필요</th><th>입사 확정</th><th>남은 인원</th><th>진행 상태</th><th>목표일</th><th>산정 근거·비고</th></tr></thead><tbody>
-      ${rows.map(([company,team,category,required,confirmed,status,date,memo]) => `<tr><td>${esc(company)}</td><td>${esc(team)}</td><td>${esc(category)}</td><td>${required}명</td><td>${confirmed ? `${confirmed}명` : '—'}</td><td>${confirmed ? `${Number(required) - Number(confirmed)}명` : '—'}</td><td>${esc(status)}</td><td>${esc(date || '—')}</td><td class="w">${esc(memo || '—')}</td></tr>`).join('')}
+      ${rows.map(([company,team,category,required,confirmed,status,date,memo]) => {
+        const key = recruitingKey(company,team);
+        const scheduledCount = plansByRole.get(key).length === 1 ? sum(startsByRole.get(key) || [], slot => slot.count) : 0;
+        const count = Math.max(Number(confirmed || 0),scheduledCount);
+        const hasCount = confirmed !== '' && confirmed != null || scheduledCount > 0;
+        return `<tr><td>${esc(company)}</td><td>${esc(team)}</td><td>${esc(category)}</td><td>${required}명</td>
+          <td>${hasCount ? `${count}명` : '—'}</td><td>${hasCount ? `${Math.max(0,Number(required) - count)}명` : '—'}</td>
+          <td>${esc(status)}</td><td>${esc(date || '—')}</td><td class="w">${esc(memo || '—')}</td></tr>`;
+      }).join('')}
     </tbody></table></div>` : '<div class="empty">등록된 채용 계획이 없습니다.</div>'}
-    <p class="note">예비 인력 확보와 결원 충원은 별도 구분으로 표시합니다. 입사 확정 인원을 입력하면 남은 인원이 계산됩니다.</p>
+    <p class="note">예비 인력 확보와 결원 충원은 별도 구분으로 표시합니다. 사업장·직무가 일치하는 출근 예정 인원을 입사 확정에 반영합니다.</p>
   </div>
   <div class="card staffing-block"><h2>면접 예정 <small>${interviews ? `${sum(interviews,slot => slot.count)}명 · ` : ''}${interviewLink}</small></h2>
     ${interviews?.length ? `<div class="tablewrap"><table class="table-fixed" aria-label="면접 예정">
