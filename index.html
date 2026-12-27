@@ -1014,6 +1014,17 @@ function payCard(p){
     <div class="tablewrap" style="max-height:none"><table class="person-pay-table"><thead><tr><th>연도</th><th class="num">지급월수</th><th class="num">연간 지급총액</th><th class="num">월평균 지급액</th><th class="num">전년 대비</th><th class="num">기본급</th><th class="num">기본급 증감률</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="note">지급총액은 기본급·수당·상여 등 지급항목 합계(공제 전). 2026년은 ${esc(PAY.lastLabel)}까지 누적이라 전년 대비는 월평균으로 비교합니다. * 표시는 입사·휴직·퇴사 등으로 일부 월만 지급된 해이며, 이 해가 걸린 전년 대비는 회색으로 표시합니다. 기본급은 해당 연도 최고 월 기본급.${ys.some(y => y.src) ? ' 여러 법인에서 나눠 받은 해는 합산하고 아래 작은 글씨로 지급법인별 금액을 표시합니다(같은 달 동시 지급이면 기본급도 합산).' : ''}</div></div>`;
 }
+const accidentPersonKey = p => JSON.stringify([p.corp,p.code,p.name]);
+const accidentsByPerson = Array.isArray(D.accidents) ? group(D.accidents,accidentPersonKey) : null;
+function personAccidentCard(person){
+  if (!accidentsByPerson) return '';
+  const records = [...(accidentsByPerson.get(accidentPersonKey(person)) || [])]
+    .sort((a,b) => b.date.localeCompare(a.date));
+  return `<div class="card"><h2>교통사고 이력 <small>차량사고내역서 · ${records.length}건</small></h2>
+    ${records.length ? `<ul class="list">${records.map(record => `<li>${esc(record.date)}</li>`).join('')}</ul>` :
+      '<div class="empty">등록된 사고 이력이 없습니다.</div>'}</div>`;
+}
+
 function viewPerson(){
   const query = st.pq.toLowerCase();
   const list = people().filter(p => !query ||
@@ -1036,6 +1047,7 @@ function viewPerson(){
         <dl><dt>개인포상</dt><dd><b>${l.length}건</b> <span class="muted">${plabel(p)}</span></dd><dt>포상금</dt><dd>${won(sum(l, a => a.amount))}${sum(l, a => a.amount) ? '원' : ''}</dd>
             <dt>최근 포상</dt><dd>${byY[0] ? byY[0][0] + '년' : '-'}</dd><dt>${BASE.getFullYear()} 발령</dt><dd>${p.moves.filter(m => moveYear(m) === String(BASE.getFullYear())).length}건</dd></dl>${payDl(p)}
       </div></div>
+      ${personAccidentCard(p)}
       ${p.hasRank ? `<div class="card"><h2>2026년 월별 영업평가 순위 <small>숫자가 작을수록 상위</small></h2>
         <div class="tablewrap" style="max-height:none"><table class="heat"><thead><tr>${D.months.map(m => `<th>${m}</th>`).join('')}</tr></thead><tbody><tr>${p.ranks.map(r => `<td>${rk(r)}</td>`).join('')}</tr></tbody></table></div>${RK_LEGEND}</div>` : ''}
       <div class="grid2">
