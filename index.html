@@ -906,12 +906,14 @@ function viewTeamAwards(){
 }
 
 /* ---------- 팀별 ---------- */
+const isExecutiveTeam = team => team.team === '임원진';
 function organizationTeams(people){
   const {groups,parents} = teamMembership(people);
   const details = new Map([...groups].map(([k,mem]) => [k,{k,corp:k.split('|')[0],team:tname(k),mem,n:mem.length}]));
   const childKeys = new Set([...parents.values()].flatMap(parent => parent.children));
   const roots = [...details.values()].filter(team => !childKeys.has(team.k))
-    .sort((a, b) => teamCompanyRank(a.corp) - teamCompanyRank(b.corp) || a.corp.localeCompare(b.corp) || b.n - a.n);
+    .sort((a, b) => teamCompanyRank(a.corp) - teamCompanyRank(b.corp) || a.corp.localeCompare(b.corp) ||
+      Number(isExecutiveTeam(b)) - Number(isExecutiveTeam(a)) || b.n - a.n);
   return {details,parents,roots};
 }
 
@@ -960,7 +962,7 @@ function viewTeam(){
   const organization = organizationTeams(ps);
   const {details,parents,roots} = organization;
   const selectedKey = teamSelectionKey(st.team);
-  st.team = details.has(selectedKey) ? selectedKey : roots[0]?.k;
+  st.team = details.has(selectedKey) ? selectedKey : (roots.find(team => !isExecutiveTeam(team)) || roots[0])?.k;
   const T = details.get(st.team);
   let detail = '<div class="empty">부서를 선택하세요</div>';
   if (T){
