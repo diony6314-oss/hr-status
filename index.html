@@ -958,7 +958,7 @@ function viewTeam(){
         <div class="card"><h2>직위 구성</h2>${hbars(counts(mem, p => p.pos, POS))}</div>
         <div class="card"><h2>${BASE.getFullYear()}년 인사발령 <small>${mv.length}건</small></h2>
           ${mv.length ? `<ul class="list team-moves">${mv.map(m => `<li><span class="d">${esc(m.date)}</span><span><b>${esc(m.name)}</b> ${esc(moveChange(m))} <span class="tag">${esc(m.kind)}</span></span></li>`).join('')}</ul>` : '<div class="empty">없음</div>'}</div>
-      </div>` + teamLeaveCard(parent || T.mem.some(person => tkey(person) !== T.k) ? {...T,k:T.k + ' 전체'} : T) + `<details class="card team-section"><summary>구성원 · 개인포상 <small>${T.n}명 · ${ylabel()}</small></summary>
+      </div>` + teamAccidentCard(mem) + teamLeaveCard(parent || T.mem.some(person => tkey(person) !== T.k) ? {...T,k:T.k + ' 전체'} : T) + `<details class="card team-section"><summary>구성원 · 개인포상 <small>${T.n}명 · ${ylabel()}</small></summary>
       <div class="tablewrap"><table class="team-member-table table-fixed"><thead><tr><th class="col-name">성명</th>${parent ? '<th class="col-kind">부서</th>' : ''}<th class="col-short">직위</th><th class="col-short">직책</th><th class="col-date">입사일</th><th class="num team-tenure">근속</th><th>최근 발령</th><th class="col-detail">포상내역</th><th class="num col-amount">포상금</th></tr></thead><tbody>
       ${mem.map(p => { const l = p.awards.filter(yOk);
         return `<tr class="click" data-person="${esc(p.name)}"><td>${esc(p.name)}</td>${parent ? `<td>${esc(p.team)}</td>` : ''}<td>${esc(p.pos)}</td><td>${esc(p.role)}</td><td>${esc(p.hire)}</td><td class="num">${esc(p.tenureText)}</td><td class="muted w">${esc(p.appointmentHistory.at(-1))}</td>
@@ -1021,15 +1021,26 @@ const accidentPersonKey = p => JSON.stringify([p.corp,p.code,p.name]);
 const accidentsByPerson = Array.isArray(D.accidents) ?
   group(D.accidents,accidentPersonKey) : null;
 const accidentsFor = person => accidentsByPerson?.get(accidentPersonKey(person)) || [];
+function accidentTable(records, showPerson = false){
+  if (!records.length) return '<div class="empty">등록된 사고 이력이 없습니다.</div>';
+  return `<div class="tablewrap"><table aria-label="교통사고 이력">
+    <thead><tr><th class="col-date">사고일</th>${showPerson ? '<th class="col-name">당사자</th>' : ''}<th>사고내용</th><th>과실비율 (본인:상대)</th></tr></thead><tbody>
+    ${records.map(record => `<tr><td>${esc(record.date)}</td>${showPerson ? `<td>${esc(record.name)}</td>` : ''}<td class="w">${esc(record.summary || '—')}</td><td>${esc(record.ratio || '미기재')}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+function teamAccidentCard(members){
+  if (!accidentsByPerson) return '';
+  const records = members.flatMap(accidentsFor)
+    .sort((a,b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name,'ko'));
+  return `<details class="card team-section"${records.length ? ' open' : ''}><summary>교통사고 이력 <small>전 기간 · ${records.length}건</small></summary>
+    ${accidentTable(records,true)}</details>`;
+}
 function personAccidentCard(person){
   if (!accidentsByPerson) return '';
   const records = [...accidentsFor(person)]
     .sort((a,b) => b.date.localeCompare(a.date));
   return `<details ${personSectionAttrs('accidents')}><summary>교통사고 이력 <small>${records.length}건</small></summary>
-    ${records.length ? `<div class="tablewrap"><table aria-label="교통사고 이력">
-    <thead><tr><th>사고일</th><th>사고내용</th><th>과실비율 (본인:상대)</th></tr></thead><tbody>
-    ${records.map(record => `<tr><td>${esc(record.date)}</td><td class="w">${esc(record.summary || '—')}</td><td>${esc(record.ratio || '미기재')}</td></tr>`).join('')}
-    </tbody></table></div>` : '<div class="empty">등록된 사고 이력이 없습니다.</div>'}</details>`;
+    ${accidentTable(records)}</details>`;
 }
 
 function viewPerson(){
