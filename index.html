@@ -277,6 +277,11 @@ body.v-overview #fYearLabel{display:none}
 .team-section>summary small{margin-left:8px;color:var(--mute);font-weight:400}
 .team-section[open]>summary{margin-bottom:10px}
 .team-section .tablewrap,.team-moves{max-height:340px}
+.accident-table .accident-date{width:7rem;min-width:7rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.accident-table .accident-person{width:4.75rem;min-width:4.75rem;white-space:nowrap}
+.accident-table .accident-ratio{width:6.5rem;min-width:6.5rem;white-space:nowrap}
+.accident-table .accident-ratio small{font-size:.85em}
+.accident-table .accident-description{min-width:11rem}
 .team-moves{overflow:auto}
 .team-leave-brief{display:flex;align-items:center;gap:5px 14px;flex-wrap:wrap;padding:7px 12px;font-size:12px}
 .team-leave-brief h2{margin:0;font-size:13px}
@@ -1023,9 +1028,9 @@ const accidentsByPerson = Array.isArray(D.accidents) ?
 const accidentsFor = person => accidentsByPerson?.get(accidentPersonKey(person)) || [];
 function accidentTable(records, showPerson = false){
   if (!records.length) return '<div class="empty">등록된 사고 이력이 없습니다.</div>';
-  return `<div class="tablewrap"><table aria-label="교통사고 이력">
-    <thead><tr><th class="col-date">사고일</th>${showPerson ? '<th class="col-name">당사자</th>' : ''}<th>사고내용</th><th>과실비율 (본인:상대)</th></tr></thead><tbody>
-    ${records.map(record => `<tr><td>${esc(record.date)}</td>${showPerson ? `<td>${esc(record.name)}</td>` : ''}<td class="w">${esc(record.summary || '—')}</td><td>${esc(record.ratio || '미기재')}</td></tr>`).join('')}
+  return `<div class="tablewrap"><table class="accident-table" aria-label="교통사고 이력">
+    <thead><tr><th class="accident-date">사고일</th>${showPerson ? '<th class="accident-person">당사자</th>' : ''}<th class="accident-description">사고내용</th><th class="accident-ratio">과실비율<br><small>(본인:상대)</small></th></tr></thead><tbody>
+    ${records.map(record => `<tr><td class="accident-date">${esc(record.date)}</td>${showPerson ? `<td class="accident-person">${esc(record.name)}</td>` : ''}<td class="w">${esc(record.summary || '—')}</td><td class="accident-ratio">${esc(record.ratio || '미기재')}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
 function teamAccidentCard(members){
