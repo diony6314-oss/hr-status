@@ -1018,13 +1018,15 @@ function payCard(p){
     <div class="note">지급총액은 기본급·수당·상여 등 지급항목 합계(공제 전). 2026년은 ${esc(PAY.lastLabel)}까지 누적이라 전년 대비는 월평균으로 비교합니다. * 표시는 입사·휴직·퇴사 등으로 일부 월만 지급된 해이며, 이 해가 걸린 전년 대비는 회색으로 표시합니다. 기본급은 해당 연도 최고 월 기본급.${ys.some(y => y.src) ? ' 여러 법인에서 나눠 받은 해는 합산하고 아래 작은 글씨로 지급법인별 금액을 표시합니다(같은 달 동시 지급이면 기본급도 합산).' : ''}</div></details>`;
 }
 const accidentPersonKey = p => JSON.stringify([p.corp,p.code,p.name]);
-const accidentsByPerson = Array.isArray(D.accidents) ? group(D.accidents,accidentPersonKey) : null;
+const accidentYear = String(D.base ?? '').slice(0,4);
+const accidentsByPerson = Array.isArray(D.accidents) ?
+  group(D.accidents.filter(record => record.date.startsWith(accidentYear + '-')),accidentPersonKey) : null;
 const accidentsFor = person => accidentsByPerson?.get(accidentPersonKey(person)) || [];
 function personAccidentCard(person){
   if (!accidentsByPerson) return '';
   const records = [...accidentsFor(person)]
     .sort((a,b) => b.date.localeCompare(a.date));
-  return `<details ${personSectionAttrs('accidents')}><summary>교통사고 이력 <small>차량사고내역서 · ${records.length}건</small></summary>
+  return `<details ${personSectionAttrs('accidents')}><summary>교통사고 이력 <small>${esc(accidentYear)}년 차량사고내역서 · ${records.length}건</small></summary>
     ${records.length ? `<div class="tablewrap"><table aria-label="교통사고 이력">
     <thead><tr><th>사고일</th><th>사고내용</th><th>과실비율 (본인:상대)</th></tr></thead><tbody>
     ${records.map(record => `<tr><td>${esc(record.date)}</td><td class="w">${esc(record.summary || '—')}</td><td>${esc(record.ratio || '미기재')}</td></tr>`).join('')}
@@ -1972,7 +1974,7 @@ function viewPromotion(){
         <td class="num">${kpiIndex < 0 ? '—' : `${esc(D.months[kpiIndex] || '')} ${p.ranks[kpiIndex]}위`}</td></tr>`;
     }).join('') || '<tr><td colspan="9" class="empty">조건에 맞는 직원이 없습니다.</td></tr>'}</tbody></table></div>
     <p class="note">사원 → 대리 2년 · 대리 → 과장 5년 · 과장 → 차장 5년 · 차장 → 부장 3년. 입사 때부터 현재 직급이었던 직원은 입사일부터, 그 외에는 현 직급 발령일부터 봅니다. 연도나 월만 확인되면 연수는 가능한 범위로 표시합니다.</p>
-    <p class="note">승진 심사 기준일은 해당 연도 12월 31일입니다. 기준일까지 교통사고 이력이 확인된 직원은 승진 대상 제외로 표시합니다. 연말까지 복직이 확인되면 심사 자격을 다시 판정합니다.</p>
+    <p class="note">승진 심사 기준일은 해당 연도 12월 31일입니다. 당해 연도에 교통사고 이력이 확인된 직원은 승진 대상 제외로 표시합니다. 연말까지 복직이 확인되면 심사 자격을 다시 판정합니다.</p>
     <p class="note">실근속 참고는 휴직현황에 기록이 있는 직원에 한해, 입사일부터 기준일까지의 기간에서 확인된 휴직·출산휴가를 빼서 표시합니다. 심사 자격은 현 직급 연수를 기준으로 표시합니다.</p>
     <p class="note">연수는 기본 자격으로만 표시합니다. 실제 심사는 KPI 순위·팀장평가·승진추천서를 종합합니다. 팀장평가와 승진추천서는 현재 연결된 자료가 없습니다. 직책 발령과 조기승진은 별도 심사합니다.</p>
   </section>`;
