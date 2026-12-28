@@ -393,6 +393,7 @@ const teamSelectionKey = key => TEAM_DISPLAY_GROUPS.get(key) ||
     .replace(/^디오니\|프리미엄\s*TF(?:\s*팀)?$/i, '디오니|프리미엄 TF')
     .replace(/^디오니\|프랜차이즈\s*본부$/, '디오니|프랜차이즈본부');
 const teamDisplayKey = person => teamSelectionKey(tkey(person));
+const organizationLeadTitle = person => /부서장|본부장|센터장|총괄/.exec(person.role || '')?.[0];
 const teamPositionOrder = ['회장','대표이사','대표','사장','부사장','전무','상무','이사','감사',...POS];
 function teamRoleRank(role){
   const roles = String(role ?? '').split(/[·,/()]/).map(value => value.trim());
@@ -420,7 +421,7 @@ function teamMembership(people){
     const present = children.filter(child => groups.has(child));
     if (!present.length) continue;
     const members = direct.get(key) || [];
-    const leads = members.filter(person => /부서장|본부장|센터장|총괄/.test(person.role || '')).sort(compareTeamMembers);
+    const leads = members.filter(organizationLeadTitle).sort(compareTeamMembers);
     parents.set(key,{children:present,leads});
   }
   return {groups,parents};
@@ -926,18 +927,20 @@ function teamTree({roots,details,parents}, current, personMode = false){
   const row = (label,n,aw,cls = '') => `<div class="team-tree-row ${cls}"><div class="team-tree-label">${label}</div><span>${n}</span>${personMode ? '' : `<span>${aw || '—'}</span>`}</div>`;
   const teamItem = (team, companyRow = false) => {
     const children = parents.get(team.k)?.children || [];
-    const members = [...(directMembers?.get(team.k) || [])].sort(compareTeamMembers);
+    const leadTitle = person => TEAM_HIERARCHY.has(team.k) ? organizationLeadTitle(person) : '';
+    const members = [...(directMembers?.get(team.k) || [])]
+      .sort((a,b) => Number(Boolean(leadTitle(b))) - Number(Boolean(leadTitle(a))) || compareTeamMembers(a,b));
     const branch = children.length || members.length ? disclosure('team:' + team.k,team.team,activePath.has(team.k)) : null;
     const selected = !personMode && team.k === current?.k;
     const label = personMode ? '' :
       `<button type="button" data-team="${esc(team.k)}"${selected ? ' aria-current="true"' : ''}>${esc(team.team)}</button>`;
     const icon = branch?.button || '<span class="team-tree-disclosure" aria-hidden="true"></span>';
     return `<li>${row(icon + label,team.n,personMode ? 0 : awOf(team.mem).length,`${companyRow ? 'team-tree-company' : ''}${selected ? ' sel' : ''}`)}
-      ${branch ? `<ul class="team-tree-subteams"${branch.expanded ? '' : ' hidden'}>${children.map(key => teamItem(details.get(key))).join('')}${members.map(person => {
+      ${branch ? `<ul class="team-tree-subteams"${branch.expanded ? '' : ' hidden'}>${members.map(person => {
         const active = person === currentPerson;
         const button = `<button type="button" data-person="${esc(person.name)}"${active ? ' aria-current="true"' : ''}>${esc(person.name)}</button>`;
-        return `<li class="person-tree-members">${row(button,esc(person.pos),'',active ? 'sel' : '')}</li>`;
-      }).join('')}</ul>` : ''}</li>`;
+        return `<li class="person-tree-members">${row(button,esc(leadTitle(person) || person.pos),'',active ? 'sel' : '')}</li>`;
+      }).join('')}${children.map(key => teamItem(details.get(key))).join('')}</ul>` : ''}</li>`;
   };
   const companies = [...group(roots,team => team.corp)];
   return `<section class="tablewrap side team-tree${personMode ? ' person-tree' : ''}" aria-label="${personMode ? '직원 선택' : '법인과 팀 선택'}">
