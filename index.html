@@ -92,6 +92,8 @@ td.w .chip,td.w .tag,td.aw .chip{max-width:100%;white-space:normal}
 .team-spend-table{--table-min:29rem}
 .team-award-table,.person-pay-list{--table-min:51rem}
 .roster-table{--table-min:61rem}
+.roster-table.past-roster{--table-min:49rem}
+.past-roster :is(.roster-role,.roster-contact){display:none}
 @media screen{
   .roster-table col{width:calc(var(--column-share) * 100% / var(--roster-weight))}
   .roster-table col.roster-name,.roster-table col.roster-grade,.roster-table col.roster-role{--column-share:8}
@@ -265,7 +267,7 @@ body.vcontacts .filters{display:none}
 .award-summary.team{max-width:280px}
 .award-summary.team .kpis{grid-template-columns:1fr}
 body.v-award-team #fYearLabel{display:none}
-body.v-overview #fYearLabel{display:none}
+body.v-overview #fYearLabel,body:not(.v-overview) #overviewYearLabel{display:none}
 .staffing-table{--table-min:50rem}
 .staffing-table .staffing-date{width:6.5rem;white-space:nowrap}
 .staffing-events{--table-min:26rem}
@@ -347,6 +349,7 @@ body.v-overview #fYearLabel{display:none}
 </header>
 <div class="filters" role="group" aria-label="조회 조건">
   <label>법인 <select id="fCorp"><option value="">전체</option><option>디오니</option><option>디오니엘앤비</option></select></label>
+  <label id="overviewYearLabel">조회 연도 <select id="overviewYear"></select></label>
   <label id="fYearLabel">개인포상 연도 <select id="fYear"></select></label>
 </div>
 <main id="app"></main>
@@ -463,13 +466,25 @@ const SHOW_CONTACTS = D.people.some(p => typeof p.phone === 'string');
 const CORPS = [...new Set(D.people.map(p => p.corp))];
 $('#fCorp').innerHTML = '<option value="">전체</option>' + CORPS.map(c => `<option>${esc(c)}</option>`).join('');
 if (D.payMonthly && D.payMonthly.length) $('#navPay').hidden = false;
-$('#src').textContent = `기준일 ${D.base} · ${D.hrSrc ? D.hrSrc + ' · ' : ''}${D.teamSrc} · 재직자 기준 · 내부용`;
+const sourceLabel = `기준일 ${D.base} · ${D.hrSrc ? D.hrSrc + ' · ' : ''}${D.teamSrc} · 재직자 기준 · 내부용`;
 const AYEARS = [...new Set(awards.map(a => a.year))].sort((a, b) => b - a);
 $('#fYear').innerHTML = '<option value="">전체</option>' + AYEARS.map(y => `<option>${y}</option>`).join('');
 const moveYear = m => /^\d{4}/.exec(m.date)?.[0] || '';
-const moveYears = [...new Set([String(BASE.getFullYear()), ...appointmentMoves.map(moveYear).filter(Boolean)])].sort().reverse();
+const koreaToday = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+let selectedOverviewYear = '';
+const overviewYear = () => selectedOverviewYear || koreaToday().slice(0,4);
+function updateOverviewYears(){
+  const year = Number(koreaToday().slice(0,4));
+  const select = $('#overviewYear');
+  if (select.dataset.latest !== String(year)){
+    select.innerHTML = Array.from({length:year - 2017 + 1}, (_,i) =>
+      `<option value="${year-i}">${year-i}년</option>`).join('');
+    select.dataset.latest = String(year);
+  }
+  select.value = overviewYear();
+}
 
-const st = {view:'all', corp:'', year:'', team:null, person:null, q:'', pq:'', mq:'', moveYear:String(BASE.getFullYear()), aq:'', sort:{k:'team', d:1}, asort:{k:'year', d:-1}, pcorp:'', pyear:'', pexec:false, pteam:'', pf:null, paySort:new Map()};
+const st = {view:'all', corp:'', year:'', team:null, person:null, q:'', pq:'', mq:'', aq:'', sort:{k:'team', d:1}, asort:{k:'year', d:-1}, pcorp:'', pyear:'', pexec:false, pteam:'', pf:null, paySort:new Map()};
 const people = () => D.people.filter(p => !st.corp || p.corp === st.corp);
 let awardView = 'personal';
 const contactFilters = {query:'', company:'', team:''};
@@ -598,13 +613,17 @@ function viewRecruiting(corp){
   </div>` : ''}`;
 }
 
-function staffingAccounting(asOf){
+function staffingAccounting(asOf, historical = false){
   const results = new Map();
   for (const move of D.moves){
     if (move.kind !== 'sERP 인력집계' || move.name !== 'sERP 인력집계' || !move.note?.startsWith('현황표시: 제외\n')) continue;
     try {
       const data = JSON.parse(move.note.slice(move.note.indexOf('\n') + 1));
       const company = staffingCompany(move.corp);
+      if (historical){
+        if (Array.isArray(data.history)) results.set(company,data.history);
+        continue;
+      }
       if (!promotionFullDate(data.asOf) || data.asOf > asOf || data.asOf.slice(0,7) !== asOf.slice(0,7) ||
           !Number.isSafeInteger(data.hires) || !Number.isSafeInteger(data.quits) || !Array.isArray(data.events)) continue;
       if (!results.has(company) || results.get(company).asOf <= data.asOf) results.set(company,data);
@@ -660,7 +679,7 @@ function staffingOnLeave(person, asOf){
 }
 
 function viewStaffingOverview(){
-  const asOf = staffingAsOf();
+  const asOf = koreaToday();
   const monthStart = asOf.slice(0,7) + '-01';
   const end = new Date(Date.parse(asOf) + 30 * 86400000).toISOString().slice(0,10);
   const corp = staffingCompany(st.corp);
@@ -761,10 +780,73 @@ function viewStaffingOverview(){
   </div>`;
 }
 
+function overviewEmployee(person, asOf, profile){
+  const year = Number(asOf.slice(0,4));
+  const hire = promotionFullDate(person.hire)?.start;
+  const birth = promotionFullDate(person.birth)?.start;
+  const age = birth ? year - Number(birth.slice(0,4)) - Number(birth.slice(5) > asOf.slice(5)) : person.age;
+  const tenure = hire ? (Date.parse(asOf) - Date.parse(hire) + 86400000) / 31557600000 : null;
+  let tenureText = '—';
+  if (hire){
+    const end = new Date(Date.parse(asOf) + 86400000);
+    const start = new Date(hire);
+    let months = (end.getUTCFullYear()-start.getUTCFullYear())*12 + end.getUTCMonth()-start.getUTCMonth();
+    function anniversary(n){
+      const last = new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+n+1,0));
+      last.setUTCDate(Math.min(start.getUTCDate(),last.getUTCDate()));
+      return last;
+    }
+    if (anniversary(months)>end) months--;
+    const days = (end-anniversary(months))/86400000;
+    tenureText = [months>=12 && Math.floor(months/12)+'년',months%12 && months%12+'개월',days && days+'일'].filter(Boolean).join(' ') || '0일';
+  }
+  const pay = profile?.payY?.find(row => row.y === year)?.amt ??
+    (year === 2026 ? profile?.payR?.y2026 : year === 2025 ? profile?.payR?.y2025 : null);
+  return {...person,age,tenure,tenureText,pay,profile};
+}
+
+function pastOverview(year){
+  const asOf = year + '-12-31';
+  const people = [], events = [], totals = [];
+  const history = staffingAccounting(asOf,true);
+  for (const [corp,records] of history){
+    if (st.corp && staffingCompany(st.corp) !== corp) continue;
+    if (!records.some(row => row[1] <= asOf)) continue;
+    const members = records.filter(([,hire,quit]) => hire <= asOf && (!quit || quit > asOf));
+    const hires = records.filter(row => row[1].startsWith(year)).length;
+    const quits = records.filter(row => row[2].startsWith(year)).length;
+    totals.push({corp,hires,quits,count:members.length});
+    for (const [name,hire,quit,team] of records){
+      if (hire.startsWith(year)) events.push({corp,name,team,date:hire,type:'입사'});
+      if (quit.startsWith(year)) events.push({corp,name,team,date:quit,type:'퇴사'});
+    }
+    for (const [name,hire,quit,team,pos,birthYear] of members){
+      const profile = D.people.find(p => staffingCompany(p.corp)===corp && p.name===name && p.hire===hire);
+      const age = Number(birthYear) ? Number(year)-Number(birthYear) : null;
+      people.push(overviewEmployee({corp,name,hire,team:team || '—',pos:pos || '—',role:'—',age},asOf,profile));
+    }
+  }
+  totals.sort((a,b) => teamCompanyRank(a.corp)-teamCompanyRank(b.corp));
+  events.sort((a,b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name,'ko'));
+  const hires = sum(totals,x=>x.hires), quits = sum(totals,x=>x.quits);
+  const html = `<div class="sec" id="s-hr">${year}년 인력 현황 <small>기준일 ${asOf}</small></div>
+    ${totals.length ? kpis([['연말 재직',people.length+'명','12월 31일 기준'],['연간 입사',hires+'명','1월~12월'],['연간 퇴사',quits+'명','1월~12월'],['연간 증감',(hires-quits)+'명','입사 인원 − 퇴사 인원']]) : '<div class="card empty">이 연도에 확인된 회계 인원 자료가 없습니다.</div>'}
+    <div class="card staffing-block"><h2>사업장별 인력</h2><div class="tablewrap"><table><thead><tr><th>사업장</th><th>연말 재직</th><th>연간 입사</th><th>연간 퇴사</th><th>증감</th></tr></thead><tbody>
+    ${totals.map(t=>`<tr><td>${esc(t.corp)}</td><td>${t.count}</td><td>${t.hires}</td><td>${t.quits}</td><td>${t.hires-t.quits}</td></tr>`).join('')}</tbody></table></div>
+    <p class="note">회계에 남아 있는 입퇴사일로 복원한 인원입니다. 부서와 직위는 회계의 마지막 등록값이며, 급여는 해당 연도에 연결된 자료만 표시합니다.</p></div>
+    <details class="card team-section" id="s-staffing-events"><summary>연간 인력 변동 <small>${events.length}건</small></summary>
+    <div class="tablewrap"><table><thead><tr><th>날짜</th><th>구분</th><th>사업장</th><th>부서</th><th>성명</th></tr></thead><tbody>
+    ${events.map(e=>`<tr><td style="white-space:nowrap">${esc(e.date)}</td><td>${e.type}</td><td>${esc(e.corp)}</td><td>${esc(e.team)}</td><td>${esc(e.name)}</td></tr>`).join('')}</tbody></table></div></details>`;
+  return {people,html};
+}
+
 function viewAll(){
-  const ps = people();
+  const year = overviewYear();
+  const today = koreaToday();
+  const past = year === today.slice(0,4) ? null : pastOverview(year);
+  const ps = past ? past.people : people().filter(p=>!p.hire || p.hire<=today).map(p=>overviewEmployee(p,today,p));
   const corpMoves = appointmentMoves.filter(m => !st.corp || promotionCorp(m.corp) === promotionCorp(st.corp));
-  const mv = corpMoves.filter(m => (!st.moveYear || moveYear(m) === st.moveYear) &&
+  const mv = corpMoves.filter(m => moveYear(m) === year &&
     (!st.mq || `${m.name} ${m.corp} ${m.team} ${m.kind} ${m.before} ${m.after} ${m.note}`.includes(st.mq)))
     .sort((a,b) => b.date.localeCompare(a.date));
   const teams = [...group(ps, tkey)].map(([k, l]) => [(st.corp ? '' : corpShort(k.split('|')[0]) + ' · ') + tname(k), l.length]).sort((a, b) => b[1] - a[1]);
@@ -776,28 +858,26 @@ function viewAll(){
   const th = (key, label, cls = '') => `<th class="${cls}" data-sort="${key}">${label}${sortArrow(st.sort, key)}</th>`;
 
   return `
-  ${viewStaffingOverview()}
+  ${past ? past.html : viewStaffingOverview()}
   <details class="card staffing-detail staffing-block" open><summary>부서별 인원 · 직위 · 근속 · 연령</summary>
   <div class="grid2">
     <div class="card"><h2>부서별 인원 <small>${teams.length}개 부서</small></h2>${hbars(teams)}</div>
-    <div class="card"><h2>직위 구성</h2>${hbars(counts(ps, p => p.pos, POS))}
+    <div class="card"><h2>직위 구성</h2>${hbars(counts(ps, p => p.pos, [...new Set([...POS,...ps.map(p=>p.pos)])]))}
       <h3>근속 구간</h3>${hbars(counts(ps, p => tenureBand(p.tenure), BANDS))}
       <h3>연령대</h3>${hbars(counts(ps, p => ageBand(p.age), AGES))}</div>
   </div>
   </details>
 
   <div class="sec" id="s-move">인사발령 이력 <small>${mv.length}건</small></div>
-  <div class="card"><div class="ptools"><label>발령 연도 <select id="moveYear">
-      <option value="">전체</option>${moveYears.map(y => `<option${st.moveYear === y ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
-      <input type="search" id="mq" aria-label="인사발령 검색" placeholder="성명·부서·구분 검색" value="${esc(st.mq)}" style="width:220px"></div>
+  <div class="card"><div class="ptools"><span>${year}년</span> <input type="search" id="mq" aria-label="인사발령 검색" placeholder="성명·부서·구분 검색" value="${esc(st.mq)}" style="width:220px"></div>
     <div class="tablewrap" style="max-height:420px"><table class="move-table table-fixed"><thead><tr><th class="col-date">발령일자</th><th class="col-name">회사</th><th>부서</th><th class="col-name">성명</th><th>발령 전</th><th>발령 후</th><th class="col-short">구분</th><th>비고</th></tr></thead><tbody>
     ${mv.map(m => `<tr${promotionPeople.get(promotionPersonKey(m.corp,m.name))?.length === 1 && promotionNames.get(m.name)?.length === 1 ? ` class="click" data-person="${esc(m.name)}"` : ''}><td>${esc(m.date)}</td><td>${esc(m.corp) || '—'}</td><td>${esc(m.team) || '—'}</td><td>${esc(m.name)}</td><td class="w">${esc(m.before) || '-'}</td><td class="w">${esc(m.after) || '-'}</td><td><span class="tag">${esc(m.kind)}</span></td><td class="muted w">${esc(m.note)}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">없음</td></tr>'}
     </tbody></table></div>
     <div class="note">발령일이 확인되지 않은 경우 자료의 연도만 표시합니다.</div></div>
 
-  <div class="sec" id="s-list">직원 명단 <small>${rows.length}명 · 행 클릭 시 개인별 보기</small></div>
+  <div class="sec" id="s-list">직원 명단 <small>${rows.length}명${past ? " · 연말 기준" : " · 행 클릭 시 개인별 보기"}</small></div>
   <div class="card"><h2><span></span><input type="search" id="q" placeholder="성명·부서·직위 검색" value="${esc(st.q)}" style="width:220px"></h2>
-    <div class="tablewrap"><table class="roster-table table-fixed" style="--roster-weight:${78 + (st.corp ? 0 : 9) + (PAY ? 13 : 0)}">
+    <div class="tablewrap"><table class="roster-table table-fixed${past ? ' past-roster' : ''}" style="--roster-weight:${(past ? 57 : 78) + (st.corp ? 0 : 9) + (PAY ? 13 : 0)}">
     <colgroup>
       <col class="roster-name">${st.corp ? '' : '<col class="roster-company">'}<col class="roster-team">
       <col class="roster-grade"><col class="roster-role"><col class="roster-hire"><col class="roster-tenure">
@@ -805,17 +885,17 @@ function viewAll(){
     </colgroup><thead><tr>
       ${th('name','성명','roster-name')}${st.corp ? '' : th('corp','법인','roster-company')}${th('team','부서')}
       ${th('pos','직위','roster-grade')}${th('role','직책','roster-role')}${th('hire','입사일','roster-hire')}
-      ${th('tenure','근속','roster-tenure')}${PAY ? th('pay','2026 급여','roster-pay') : ''}<th scope="col" class="roster-contact">연락처</th>
+      ${th('tenure','근속','roster-tenure')}${PAY ? th('pay',year+' 급여','roster-pay') : ''}<th scope="col" class="roster-contact">연락처</th>
     </tr></thead><tbody>
     ${rows.map(p => {
       const phone = String(p.phone ?? '').trim();
-      return `<tr class="click" data-person="${esc(p.name)}">
+      return `<tr${p.profile && P[p.name]===p.profile ? ` class="click" data-person="${esc(p.name)}"` : ""}>
       <td class="roster-name">${esc(p.name)}</td>${st.corp ? '' : `<td class="roster-company">${esc(p.corp)}</td>`}<td>${esc(p.team)}</td>
       <td class="roster-grade">${esc(p.pos)}</td><td class="roster-role">${esc(p.role)}</td><td class="roster-hire">${esc(p.hire)}</td>
       <td class="roster-tenure">${esc(p.tenureText)}</td>${PAY ? `<td class="roster-pay">${won(p.pay)}</td>` : ''}
       <td class="roster-contact">${phone ? `<span class="roster-contact-value">${esc(phone)}</span>` : '—'}</td>
     </tr>`;
-    }).join('') || `<tr><td colspan="${(st.corp ? 7 : 8) + Number(Boolean(PAY))}" class="empty">없음</td></tr>`}
+    }).join('') || `<tr><td colspan="${(st.corp ? 7 : 8) + Number(Boolean(PAY)) - (past ? 2 : 0)}" class="empty">없음</td></tr>`}
     </tbody></table></div></div> `;
 }
 
@@ -2055,7 +2135,9 @@ function swapKeep(live, fresh, keep){
 }
 function render(keep){
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === st.view));
-  const jumps = st.view === 'all' ? JUMPS : st.view === 'awards' ? AWARD_JUMPS[awardView] : [];
+  updateOverviewYears();
+  $('#src').textContent = st.view === 'all' ? '기준일 ' + (selectedOverviewYear ? overviewYear() + '-12-31' : koreaToday()) + ' · 내부용' : sourceLabel;
+  const jumps = st.view === 'all' ? JUMPS.filter(([id]) => !selectedOverviewYear || id !== 's-recruiting') : st.view === 'awards' ? AWARD_JUMPS[awardView] : [];
   $('#jump').innerHTML = jumps.map(([id, t]) => `<a href="#${id}">${t}</a>`).join('');
   document.body.classList.toggle('v-award-team', st.view === 'awards' && awardView === 'team');
   document.body.classList.toggle('v-overview', st.view === 'all');
@@ -2085,7 +2167,7 @@ function render(keep){
       window.scrollTo(0, y);
     };
   }
-  const my = $('#moveYear'); if (my) my.onchange = e => keepScroll(() => st.moveYear = e.target.value);
+
   const pc = $('#pCorp'); if (pc) pc.onchange = e => keepScroll(() => st.pcorp = e.target.value);
   const py = $('#pYear'); if (py) py.onchange = e => keepScroll(() => st.pyear = e.target.value);
   const pe = $('#pExec'); if (pe) pe.onchange = e => keepScroll(() => st.pexec = e.target.checked);
@@ -2234,6 +2316,20 @@ document.addEventListener('click', e => {
     toDetail(); saveHist();
   }
 });
+$('#overviewYear').onchange = e => {
+  selectedOverviewYear = e.target.value === koreaToday().slice(0,4) ? '' : e.target.value;
+  st.q = st.mq = '';
+  render();
+};
+let lastOverviewDate = koreaToday();
+function refreshOverviewDate(){
+  const today = koreaToday();
+  if (today === lastOverviewDate) return;
+  lastOverviewDate = today;
+  if (st.view === 'all' && !selectedOverviewYear) render();
+}
+document.addEventListener('visibilitychange',refreshOverviewDate);
+setInterval(refreshOverviewDate,60000);
 $('#fCorp').onchange = e => { st.corp = e.target.value; render(); };
 $('#fYear').onchange = e => { keepScroll(() => st.year = e.target.value); };
 
