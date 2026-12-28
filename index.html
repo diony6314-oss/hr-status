@@ -1018,15 +1018,14 @@ function payCard(p){
     <div class="note">지급총액은 기본급·수당·상여 등 지급항목 합계(공제 전). 2026년은 ${esc(PAY.lastLabel)}까지 누적이라 전년 대비는 월평균으로 비교합니다. * 표시는 입사·휴직·퇴사 등으로 일부 월만 지급된 해이며, 이 해가 걸린 전년 대비는 회색으로 표시합니다. 기본급은 해당 연도 최고 월 기본급.${ys.some(y => y.src) ? ' 여러 법인에서 나눠 받은 해는 합산하고 아래 작은 글씨로 지급법인별 금액을 표시합니다(같은 달 동시 지급이면 기본급도 합산).' : ''}</div></details>`;
 }
 const accidentPersonKey = p => JSON.stringify([p.corp,p.code,p.name]);
-const accidentYear = String(D.base ?? '').slice(0,4);
 const accidentsByPerson = Array.isArray(D.accidents) ?
-  group(D.accidents.filter(record => record.date.startsWith(accidentYear + '-')),accidentPersonKey) : null;
+  group(D.accidents,accidentPersonKey) : null;
 const accidentsFor = person => accidentsByPerson?.get(accidentPersonKey(person)) || [];
 function personAccidentCard(person){
   if (!accidentsByPerson) return '';
   const records = [...accidentsFor(person)]
     .sort((a,b) => b.date.localeCompare(a.date));
-  return `<details ${personSectionAttrs('accidents')}><summary>교통사고 이력 <small>${esc(accidentYear)}년 차량사고내역서 · ${records.length}건</small></summary>
+  return `<details ${personSectionAttrs('accidents')}><summary>교통사고 이력 <small>${records.length}건</small></summary>
     ${records.length ? `<div class="tablewrap"><table aria-label="교통사고 이력">
     <thead><tr><th>사고일</th><th>사고내용</th><th>과실비율 (본인:상대)</th></tr></thead><tbody>
     ${records.map(record => `<tr><td>${esc(record.date)}</td><td class="w">${esc(record.summary || '—')}</td><td>${esc(record.ratio || '미기재')}</td></tr>`).join('')}
@@ -1887,7 +1886,8 @@ function promotionAssessment(person){
   const workingTenure = promotionRecordedWorkingTenure(person,records);
   const onLeave = promotionOnParentalLeave(records, history, returns, promotionDate);
   const assessment = onLeave ? {...row,status:'excluded',reason:'육아휴직 · 복직 미확인'} : row;
-  const hasAccident = accidentsFor(person).some(record => record.date <= promotionDate);
+  const hasAccident = accidentsFor(person).some(record =>
+    record.date.startsWith(promotionYear + '-') && record.date <= promotionDate);
   if (hasAccident){
     const reason = assessment.status === 'excluded' && assessment.reason ?
       `교통사고 · ${assessment.reason}` : '교통사고';
