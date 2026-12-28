@@ -393,6 +393,19 @@ const teamSelectionKey = key => TEAM_DISPLAY_GROUPS.get(key) ||
     .replace(/^디오니\|프리미엄\s*TF(?:\s*팀)?$/i, '디오니|프리미엄 TF')
     .replace(/^디오니\|프랜차이즈\s*본부$/, '디오니|프랜차이즈본부');
 const teamDisplayKey = person => teamSelectionKey(tkey(person));
+const teamPositionOrder = ['회장','대표이사','대표','사장','부사장','전무','상무','이사','감사',...POS];
+function teamRoleRank(role){
+  const roles = String(role ?? '').split(/[·,/()]/).map(value => value.trim());
+  return roles.includes('팀장') ? 0 : roles.includes('매니저') ? 1 : 2;
+}
+function compareTeamMembers(a,b){
+  const grade = person => {
+    const index = teamPositionOrder.indexOf(String(person.pos ?? '').trim());
+    return index < 0 ? teamPositionOrder.length : index;
+  };
+  return teamRoleRank(a.role) - teamRoleRank(b.role) || grade(a) - grade(b) ||
+    (a.hire || '9999').localeCompare(b.hire || '9999') || a.name.localeCompare(b.name,'ko');
+}
 function teamMembership(people){
   const direct = group(people,teamDisplayKey);
   const groups = group(people,teamDisplayKey);
@@ -407,7 +420,7 @@ function teamMembership(people){
     const present = children.filter(child => groups.has(child));
     if (!present.length) continue;
     const members = direct.get(key) || [];
-    const leads = members.filter(person => /부서장|본부장|센터장|총괄/.test(person.role || ''));
+    const leads = members.filter(person => /부서장|본부장|센터장|총괄/.test(person.role || '')).sort(compareTeamMembers);
     parents.set(key,{children:present,leads});
   }
   return {groups,parents};
@@ -751,8 +764,8 @@ function viewAll(){
   // 직원명단
   let rows = ps.filter(p => !st.q || (p.name + p.team + p.pos + p.role).includes(st.q));
   const k = st.sort.k, d = st.sort.d;
-  const val = p => k === 'pos' ? POS.indexOf(p.pos) : k === 'team' ? p.corp + p.team : p[k];
-  rows.sort((a, b) => cmp(val(a), val(b), d) || POS.indexOf(a.pos) - POS.indexOf(b.pos) || a.name.localeCompare(b.name));
+  const val = p => k === 'pos' ? POS.indexOf(p.pos) : k === 'team' ? teamDisplayKey(p) : p[k];
+  rows.sort((a, b) => cmp(val(a), val(b), d) || compareTeamMembers(a,b));
   const th = (key, label, cls = '') => `<th class="${cls}" data-sort="${key}">${label}${sortArrow(st.sort, key)}</th>`;
 
   return `
@@ -910,7 +923,7 @@ function teamTree({roots,details,parents}, current, personMode = false){
   const row = (label,n,aw,cls = '') => `<div class="team-tree-row ${cls}"><div class="team-tree-label">${label}</div><span>${n}</span>${personMode ? '' : `<span>${aw || '—'}</span>`}</div>`;
   const teamItem = (team, companyRow = false) => {
     const children = parents.get(team.k)?.children || [];
-    const members = directMembers?.get(team.k) || [];
+    const members = [...(directMembers?.get(team.k) || [])].sort(compareTeamMembers);
     const branch = children.length || members.length ? disclosure('team:' + team.k,team.team,activePath.has(team.k)) : null;
     const selected = !personMode && team.k === current?.k;
     const label = personMode ? '' :
@@ -946,7 +959,7 @@ function viewTeam(){
   let detail = '<div class="empty">부서를 선택하세요</div>';
   if (T){
     const parent = parents.get(T.k);
-    const mem = [...T.mem].sort((a, b) => POS.indexOf(a.pos) - POS.indexOf(b.pos) || (a.hire || '').localeCompare(b.hire || ''));
+    const mem = [...T.mem].sort(compareTeamMembers);
     const ranked = mem.filter(p => p.hasRank);
     const names = new Set(mem.map(p => p.name));
     const mv = appointmentMoves.filter(m => names.has(m.name) && (!m.corp || staffingCompany(m.corp) === staffingCompany(T.corp)) && moveYear(m) === String(BASE.getFullYear())).sort((a,b) => b.date.localeCompare(a.date));
@@ -1053,7 +1066,7 @@ function viewPerson(){
   const list = people().filter(p => !query ||
     [p.name,p.team,tname(teamDisplayKey(p)),p.code].some(value => String(value ?? '').toLowerCase().includes(query)))
     .sort((a, b) => teamCompanyRank(a.corp) - teamCompanyRank(b.corp) || a.corp.localeCompare(b.corp) ||
-      a.team.localeCompare(b.team) || POS.indexOf(a.pos) - POS.indexOf(b.pos) || a.name.localeCompare(b.name));
+      teamDisplayKey(a).localeCompare(teamDisplayKey(b),'ko') || compareTeamMembers(a,b));
   const organization = organizationTeams(list);
   const p = list.find(person => person.name === st.person) || list[0];
   if (!query || p) st.person = p?.name;
