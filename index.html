@@ -1736,8 +1736,13 @@ const PROMOTION_RULES = new Map([['사원',['대리',2]],['대리',['과장',5]]
 const PROMOTION_STATUS = {eligible:'심사 가능',waiting:'기준 연수 미달',excluded:'승진 대상 제외',noRule:'별도 기준'};
 const promotionFilter = {status:'eligible', company:'', query:''};
 const promotionSort = {key:'', direction:1};
-let promotionYear = currentYear;
-let promotionDate = /^\d{4}$/.test(promotionYear) ? `${promotionYear}-12-31` : '';
+function promotionCycle(year){
+  if (year === '2026' || year === '2027'){
+    return {promotionYear:'2027', promotionDate:'2027-01-04', assessmentYear:'2026'};
+  }
+  return {promotionYear:year, promotionDate:year+'-12-31', assessmentYear:year};
+}
+let {promotionYear,promotionDate,assessmentYear} = promotionCycle(currentYear);
 const promotionCorp = value => value.replace(/^(?:송민체인|디오니\s*(?:L&B|엘앤비))$/, '디오니엘앤비').replace(/^전주호남주류$/, '디오니');
 const promotionPersonKey = (corp, name) => JSON.stringify([promotionCorp(corp), name]);
 const promotionPeople = group(D.people, p => promotionPersonKey(p.corp, p.name));
@@ -1951,7 +1956,7 @@ function promotionHistoryEntry(line){
   const detail = parsed[4].trim();
   const grade = /(?:^|[\s→>])(?:직급\s*)?(사원|대리|과장|차장|부장)(?:으로|로)?\s*(?:승진|진급)(?:$|[\s,.()])/.exec(detail)
     || /^(?:승진|진급)\s*[:：]?\s*(사원|대리|과장|차장|부장)(?:$|[\s,.()])/.exec(detail);
-  const date = promotionBounds(parsed[1], parsed[2], parsed[3]);
+  const date = parsed[2] ? promotionBounds(parsed[1], parsed[2], parsed[3]) : promotionBounds(parsed[1],1,1);
   return grade && date ? {grade:grade[1], date, source:'인사이력'} : null;
 }
 
@@ -1976,7 +1981,7 @@ function promotionGradeStart(person){
   const confirmedMoves = promotionPeople.get(key)?.length === 1 ? (promotionMoves.get(key) || []) : [];
   const fromMoves = confirmedMoves.flatMap(move => {
     const year = /^(\d{4})년$/.exec(move.date);
-    const date = year ? promotionBounds(year[1]) : promotionFullDate(move.date);
+    const date = year ? promotionBounds(year[1],1,1) : promotionFullDate(move.date);
     const grade = /^(사원|대리|과장|차장|부장)(?:$|[\s·(])/.exec(move.after.trim())?.[1];
     return date && grade ? [{grade, date, source:'인사발령'}] : [];
   });
@@ -2025,7 +2030,7 @@ function promotionAssessment(person){
   const onLeave = promotionOnParentalLeave(records, history, returns, promotionDate);
   const assessment = onLeave ? {...row,status:'excluded',reason:'육아휴직 · 복직 미확인'} : row;
   const hasAccident = accidentsFor(person).some(record =>
-    record.date.startsWith(promotionYear + '-') && record.date <= promotionDate);
+    record.date.startsWith(assessmentYear + '-') && record.date <= assessmentYear + '-12-31');
   if (hasAccident){
     const reason = assessment.status === 'excluded' && assessment.reason ?
       `교통사고 · ${assessment.reason}` : '교통사고';
@@ -2035,17 +2040,22 @@ function promotionAssessment(person){
 }
 
 function promotionKpiIndex(person){
-  if (rankYear !== promotionYear) return -1;
-  const annual = D.months.findIndex(label => label === '연간');
-  const valid = (value) => Number.isFinite(value) && value > 0;
-  return annual >= 0 && valid(person.ranks[annual]) ? annual :
-    person.ranks.reduce((last, value, i) => valid(value) ? i : last, -1);
+  // 기존 연도 미표기 열은 2026년 평가표에서 가져온 자료다.
+  let latest = -1;
+  for (const [i,label] of D.months.entries()){
+    const year = /^(\d{4})년/.exec(label)?.[1] || '2026';
+    if (year !== assessmentYear || !Number.isFinite(person.ranks[i]) || person.ranks[i] <= 0) continue;
+    if (label.replace(/^\d{4}년\s*/, '') === '연간') return i;
+    latest = i;
+  }
+  return latest;
 }
 
 function promotionRoleHistory(person){
   const key = promotionPersonKey(person.corp,person.name);
   const moves = promotionPeople.get(key)?.length === 1 ? promotionRoleMoves.get(key) || [] : [];
-  return [...moves].sort((a,b) => b.date.localeCompare(a.date));
+  return moves.filter(m => (promotionFullDate(m.date)?.start || moveYear(m)) <= promotionDate)
+    .sort((a,b) => b.date.localeCompare(a.date));
 }
 
 function viewPromotion(){
@@ -2053,7 +2063,8 @@ function viewPromotion(){
   const companies = [...new Set(D.people.map(p => p.corp).filter(Boolean))].sort((a, b) => a.localeCompare(b,'ko'));
   const isLeadership = p => [p.pos,p.role].some(title => /^(?:대표(?:이사)?|(?:명예|그룹)?회장)$/.test(String(title ?? '').replace(/\s/g,'')));
   const candidates = D.people.filter(p => !isLeadership(p) &&
-    !p.hist.some(line => promotionReviewExclusion.exec(line)?.[1] === promotionYear) &&
+    !(promotionFullDate(p.hire)?.start > promotionDate) &&
+    !p.hist.some(line => promotionReviewExclusion.exec(line)?.[1] === assessmentYear) &&
     (!company || p.corp === company) &&
     (!query || `${p.name} ${p.team}`.includes(query))).map(promotionAssessment)
     .filter(row => row.status !== 'review');
@@ -2081,7 +2092,7 @@ function viewPromotion(){
       return promotionSort.direction * order || a.row.person.name.localeCompare(b.row.person.name,'ko');
     });
   const heading = (key, title, cls) => reportSortHeading('promotion', promotionSort, key, title, cls);
-  return `<section class="card"><h2>${esc(promotionYear)}년 인사발령 대상자 <small>직급 승진 기본자격 · 기준일 ${esc(promotionDate)}</small></h2>
+  return `<section class="card"><h2>${esc(promotionYear)}년 인사발령 대상자 <small>심사 기준일 ${promotionDate} · 평가 및 교통사고 ${assessmentYear}년</small></h2>
     ${kpis(Object.entries(PROMOTION_STATUS).map(([key,label]) => [label, (stats.get(key)?.length || 0) + '명', '']))}
     <div class="ptools">
       <label>상태 <select id="promotionStatus">${option('', '전체', status)}${Object.entries(PROMOTION_STATUS).map(([key,label]) => option(key,label,status)).join('')}</select></label>
@@ -2112,8 +2123,8 @@ function viewPromotion(){
         ).join('') || '—'}</td>
         <td class="num">${kpiIndex < 0 ? '—' : `${esc(D.months[kpiIndex] || '')} ${p.ranks[kpiIndex]}위`}</td></tr>`;
     }).join('') || '<tr><td colspan="9" class="empty">조건에 맞는 직원이 없습니다.</td></tr>'}</tbody></table></div>
-    <p class="note">사원 → 대리 2년 · 대리 → 과장 5년 · 과장 → 차장 5년 · 차장 → 부장 3년. 입사 때부터 현재 직급이었던 직원은 입사일부터, 그 외에는 현 직급 발령일부터 봅니다. 연도나 월만 확인되면 연수는 가능한 범위로 표시합니다.</p>
-    <p class="note">승진 심사 기준일은 해당 연도 12월 31일입니다. 당해 연도에 교통사고 이력이 확인된 직원은 승진 대상 제외로 표시합니다. 연말까지 복직이 확인되면 심사 자격을 다시 판정합니다.</p>
+    <p class="note">사원 → 대리 2년 · 대리 → 과장 5년 · 과장 → 차장 5년 · 차장 → 부장 3년. 입사 때부터 현재 직급이었던 직원은 입사일부터, 그 외에는 현 직급 발령일부터 봅니다. 발령연도만 있으면 1월 1일부터 계산합니다.</p>
+    <p class="note">${promotionDate} 기준으로 직급 연수와 복직 여부를 확인합니다. 평가 기간은 ${assessmentYear}-01-01 ~ ${assessmentYear}-12-31이며, 이 기간에 교통사고 이력이 있으면 승진 대상에서 제외합니다. KPI는 연간 순위가 없으면 평가 기간 내 마지막 순위를 표시합니다.</p>
     <p class="note">실근속 참고는 휴직현황에 기록이 있는 직원에 한해, 입사일부터 기준일까지의 기간에서 확인된 휴직·출산휴가를 빼서 표시합니다. 심사 자격은 현 직급 연수를 기준으로 표시합니다.</p>
     <p class="note">연수는 기본 자격으로만 표시합니다. 실제 심사는 KPI 순위·팀장평가·승진추천서를 종합합니다. 팀장평가와 승진추천서는 현재 연결된 자료가 없습니다. 직책 발령과 조기승진은 별도 심사합니다.</p>
   </section>`;
@@ -2145,7 +2156,8 @@ function swapKeep(live, fresh, keep){
 function render(keep){
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === st.view));
   updateOverviewYears();
-  $('#src').textContent = st.view === 'all' ? '기준일 ' + (selectedOverviewYear ? overviewYear() + '-12-31' : koreaToday()) + ' · 내부용' : sourceLabel();
+  $('#src').textContent = st.view === 'promotion' ? '심사 기준일 ' + promotionDate + ' · 내부용' :
+    st.view === 'all' ? '기준일 ' + (selectedOverviewYear ? overviewYear() + '-12-31' : koreaToday()) + ' · 내부용' : sourceLabel();
   const jumps = st.view === 'all' ? JUMPS.filter(([id]) => !selectedOverviewYear || id !== 's-recruiting') : st.view === 'awards' ? AWARD_JUMPS[awardView] : [];
   $('#jump').innerHTML = jumps.map(([id, t]) => `<a href="#${id}">${t}</a>`).join('');
   document.body.classList.toggle('v-award-team', st.view === 'awards' && awardView === 'team');
@@ -2337,8 +2349,8 @@ function refreshOverviewDate(){
   lastOverviewDate = today;
   if (currentYear !== today.slice(0,4)){
     const old = currentYear;
-    currentYear = promotionYear = today.slice(0,4);
-    promotionDate = currentYear + '-12-31';
+    currentYear = today.slice(0,4);
+    ({promotionYear,promotionDate,assessmentYear} = promotionCycle(currentYear));
     if (st.year === old) st.year = currentYear;
     if (String(st.pyear) === old) st.pyear = currentYear;
     if (absenceFilter.year === old) absenceFilter.year = currentYear;
