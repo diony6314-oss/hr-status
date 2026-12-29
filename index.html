@@ -2024,8 +2024,10 @@ function promotionAssessment(person){
   const leaveNotes = person.hist.filter(line => line.startsWith('질병휴직 발령:')).length ? ['질병휴직 이력 있음'] : [];
   const key = promotionPersonKey(person.corp, person.name);
   const unique = promotionPeople.get(key)?.length === 1;
-  row.designated = D.moves.some(m => m.kind === '승진대상' && moveYear(m) === promotionYear &&
+  const nomination = D.moves.find(m => m.kind === '승진대상' && moveYear(m) === promotionYear &&
     promotionPersonKey(m.corp,m.name) === key && (m.before ? m.before === person.code : unique));
+  row.designated = Boolean(nomination);
+  if (nomination?.after) row.next = nomination.after;
   const records = unique ? absencePeople.get(key) || [] : [];
   const returnMoves = unique ? promotionReturnMoves.get(key) || [] : [];
   const returns = returnMoves.map(move => promotionFullDate(move.date)?.start);
@@ -2113,6 +2115,7 @@ function viewPromotion(){
       <label>법인 <select id="promotionCompany">${option('', '전체', company)}${companies.map(c => option(c,c,company)).join('')}</select></label>
       <label>이름·부서 검색 <input id="promotionQuery" type="search" value="${esc(query)}"></label>
     </div>
+    ${status === 'designated' ? `<p class="note">${promotionYear}년 발령 초안 · 승진대상 ${result.length}명 · 다음 직급은 초안 기준이며 심사 자격은 별도로 표시합니다.</p>` : ''}
     <div class="tablewrap"><table class="promotion-table table-fixed" aria-label="직급 승진 기본자격 현황"><thead><tr>
       ${heading('name','성명','col-name')}${heading('team','법인 · 부서')}${heading('grade','현재 → 다음 직급','col-kind')}${heading('start','현 직급 시작','col-kind')}
       ${heading('tenure','현 직급 연수','num col-kind')}${heading('years','승진 기준 연수','num col-name')}${heading('status','심사 자격','col-status')}${heading('role','직책 발령 이력')}${heading('kpi','KPI 순위','num col-short')}
