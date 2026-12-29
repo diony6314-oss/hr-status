@@ -2033,7 +2033,7 @@ function promotionAssessment(person){
   const nomination = D.moves.find(m => m.kind === '승진대상' && moveYear(m) === promotionYear &&
     promotionPersonKey(m.corp,m.name) === key && (m.before ? m.before === person.code : unique));
   row.designated = Boolean(nomination);
-  if (nomination?.after) row.next = nomination.after;
+  row.proposedGrade = nomination?.after?.trim() || '';
   const records = unique ? absencePeople.get(key) || [] : [];
   const returnMoves = unique ? promotionReturnMoves.get(key) || [] : [];
   const returns = returnMoves.map(move => promotionFullDate(move.date)?.start);
@@ -2101,12 +2101,14 @@ function viewPromotion(){
   const stats = group(candidates, row => row.status);
   const option = (value, label, selected) => `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(label)}</option>`;
   const statusOrder = Object.keys(PROMOTION_STATUS);
+  const grades = ['인턴','사원','주임','대리','과장','차장','부장','이사','상무','전무','부사장','사장'];
+  const gradeOrder = grade => grade ? (grades.includes(grade) ? grades.indexOf(grade) : grades.length) : null;
   const sortValue = {
     '': row => row.latest,
     name: row => row.person.name,
     team: row => dept(row.person),
-    designated: row => row.designated ? 0 : 1,
-    grade: row => POS.includes(row.person.pos) ? POS.length - POS.indexOf(row.person.pos) : null,
+    designated: row => gradeOrder(row.proposedGrade),
+    grade: row => gradeOrder(row.person.pos),
     start: row => row.start?.date.start,
     tenure: row => row.months,
     years: row => row.years,
@@ -2135,9 +2137,9 @@ function viewPromotion(){
       <label>법인 <select id="promotionCompany">${option('', '전체', company)}${companies.map(c => option(c,c,company)).join('')}</select></label>
       <label>이름·부서 검색 <input id="promotionQuery" type="search" value="${esc(query)}"></label>
     </div>
-    ${status === 'designated' ? `<p class="note">${promotionYear}년 발령 초안 · 승진대상 ${result.length}명 · 다음 직급은 초안 기준이며 심사 자격은 별도로 표시합니다.</p>` : ''}
+    ${status === 'designated' ? `<p class="note">${promotionYear}년 발령 초안 · 승진대상 ${result.length}명 · 승진대상 열에 초안의 승진 예정 직급을 표시합니다.</p>` : ''}
     <div class="tablewrap"><table class="promotion-table table-fixed" aria-label="직급 승진 기본자격 현황"><thead><tr>
-      ${heading('name','성명','col-name')}${heading('team','부서','promotion-dept')}${heading('grade','현재 → 다음 직급','col-kind')}${heading('start','현 직급 시작','col-kind')}
+      ${heading('name','성명','col-name')}${heading('team','부서','promotion-dept')}${heading('grade','현 직급','col-name')}${heading('start','현 직급 시작','col-kind')}
       ${heading('tenure','현 직급 연수','col-kind')}${heading('years','승진 기준 연수','promotion-rule')}${heading('status','심사 자격','col-status')}${heading('designated','승진대상','promotion-target')}${heading('role','직책 발령 이력')}${heading('kpi','KPI 순위','num col-short')}
     </tr></thead><tbody>${result.map(({row},i) => {
       const p = row.person;
@@ -2151,7 +2153,7 @@ function viewPromotion(){
       const kpiIndex = promotionKpiIndex(p);
       return `${companyStart ? `<tr class="promotion-company"><td colspan="10">${esc(p.corp) || '법인 미지정'}</td></tr>` : ''}
         <tr class="${profile ? 'click' : ''}${deptStart ? ' promotion-dept-start' : ''}"${profile ? ` data-person="${esc(p.name)}"` : ''}><td>${esc(p.name)}</td>
-        <td class="promotion-dept">${esc(dept(p))}</td><td>${esc(p.pos || '—')}${row.next ? ' → ' + esc(row.next) : ''}</td>
+        <td class="promotion-dept">${esc(dept(p))}</td><td>${esc(p.pos || '—')}</td>
         <td>${row.start ? `${esc(row.start.date.label)}<small class="muted promotion-start-source">${esc(row.start.source)}</small>` : '—'}</td>
         <td class="num tenure-cell">${row.completed || '—'}${row.workingTenure ? `<small class="promotion-leave-period">실근속 참고 · ${esc(row.workingTenure)}</small>` : ''}</td><td class="num tenure-cell">${row.years ? row.years + '년' : '—'}</td>
         <td class="promotion-state ${row.status}">${PROMOTION_STATUS[row.status]}
@@ -2159,7 +2161,7 @@ function viewPromotion(){
           ${row.periods.map(({type,start,end}) => `<small class="promotion-leave-period">${esc(type)} ${esc(start)} ~ ${esc(end || '(종료일 미기재)')}</small>`).join('')}
           ${row.leaveNotes.map(note => `<small class="promotion-leave-period">${esc(note)}</small>`).join('')}
           ${uniquePerson && absencePeople.has(personKey) ? `<button type="button" class="tag" data-absence-person="${esc(p.name)}">휴직 이력 보기</button>` : ''}</td>
-        <td class="promotion-target">${row.designated ? '<span class="promotion-candidate">승진대상</span>' : '—'}</td>
+        <td class="promotion-target">${row.proposedGrade ? `<span class="promotion-candidate">${esc(row.proposedGrade)}</span>` : '—'}</td>
         <td class="w">${roleMoves.map(move =>
           `<div><small class="muted">${esc(move.date)} · ${esc(move.kind)}${move.team && !move.after.includes(move.team) ? ' · ' + esc(move.team) : ''}</small><br>${esc(moveChange(move) || move.team)}</div>`
         ).join('') || '—'}</td>
