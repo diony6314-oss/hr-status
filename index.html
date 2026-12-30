@@ -208,6 +208,8 @@ body.vpay .filters,body.vleave .filters,body.vpromotion .filters,body.vabsence .
 .promotion-state.eligible{color:var(--accent);font-weight:600}
 .promotion-leave-period{display:block;margin-top:3px;color:#874716;font-size:11px;font-weight:500}
 .promotion-start-source{display:block}
+.promotion-table .promotion-grade{text-align:center;word-break:keep-all;padding-inline:4px}
+.promotion-current-role{display:block;margin-top:3px;font-size:11px;line-height:1.35}
 .promotion-state button.tag{cursor:pointer;margin-top:4px}
 .absence-kind.parental{background:#e6effc;color:#214c87}
 .absence-kind.maternity{background:#f7e8f0;color:#80375d}
@@ -2087,7 +2089,7 @@ function promotionRoleHistory(person){
 
 function viewPromotion(){
   const {status, company, query, hideLeave} = promotionFilter;
-  const dept = p => p.directory?.team || p.team || '—';
+  const dept = p => p.team?.trim() || p.directory?.team?.trim() || '—';
   const directoryOrder = p => p.contactOrder ?? Number.MAX_SAFE_INTEGER;
   const directory = [...D.people].sort((a,b)=>directoryOrder(a)-directoryOrder(b) ||
     teamCompanyRank(a.corp)-teamCompanyRank(b.corp) || a.corp.localeCompare(b.corp,'ko') ||
@@ -2102,7 +2104,7 @@ function viewPromotion(){
     !(promotionFullDate(p.hire)?.start > promotionDate) &&
     !p.hist.some(line => promotionReviewExclusion.exec(line)?.[1] === assessmentYear) &&
     (!company || p.corp === company) &&
-    (!query || `${p.name} ${dept(p)} ${p.team}`.includes(query))).map(promotionAssessment)
+    (!query || `${p.name} ${dept(p)}`.includes(query))).map(promotionAssessment)
     .filter(row => (row.status !== 'review' || row.proposedRole) && (status || !hideLeave || !row.onLeave));
   const stats = group(candidates, row => row.status);
   const option = (value, label, selected) => `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(label)}</option>`;
@@ -2162,7 +2164,7 @@ function viewPromotion(){
       const kpiIndex = promotionKpiIndex(p);
       return `${companyStart ? `<tr class="promotion-company"><td colspan="10">${esc(p.corp) || '법인 미지정'}</td></tr>` : ''}
         <tr class="${profile ? 'click' : ''}${deptStart ? ' promotion-dept-start' : ''}"${profile ? ` data-person="${esc(p.name)}"` : ''}><td>${esc(p.name)}</td>
-        <td class="promotion-dept">${esc(dept(p))}</td><td>${esc(p.pos || '—')}</td>
+        <td class="promotion-dept">${esc(dept(p))}</td><td class="promotion-grade">${esc(p.pos || '—')}${p.role?.trim() && !/^[-—]$/.test(p.role.trim()) ? `<small class="muted promotion-current-role">${esc(p.role.trim())}</small>` : ''}</td>
         <td class="promotion-target">${row.proposedGrade ? `<span class="promotion-candidate">${esc(row.proposedGrade)}</span>` : ''}${row.proposedRole ? `<span class="promotion-appointment">${esc(row.proposedRole)}</span>` : ''}${row.proposedGrade || row.proposedRole ? '' : '—'}</td>
         <td>${row.start ? `${esc(row.start.date.label)}<small class="muted promotion-start-source">${esc(row.start.source)}</small>` : '—'}</td>
         <td class="num tenure-cell">${row.completed || '—'}${row.workingTenure ? `<small class="promotion-leave-period">실근속 참고 · ${esc(row.workingTenure)}</small>` : ''}</td><td class="num tenure-cell">${row.years ? row.years + '년' : '—'}</td>
