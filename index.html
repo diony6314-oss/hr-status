@@ -405,7 +405,7 @@ function refreshProfile(p){
   const {age,tenure,tenureText,pay} = overviewEmployee(p,koreaToday(),p);
   Object.assign(p,{age,tenure,tenureText,pay});
 }
-const POS = ['부장','차장','과장','대리','주임','사원','인턴'];
+const POS = ['부장','차장','과장','대리','사원','주임','인턴'];
 const CATS = ['연간평가','하반기평가','신규영업','신인상','봉사상','장기근속','만다라트·다이어리','개인목표','팀장포상','기타'];
 const CCOL = {'연간평가':'#1f4e79','하반기평가':'#4f81bd','신규영업':'#2e7d6b','신인상':'#c27c0e','봉사상':'#8e5ea2','장기근속':'#6b7a3a','만다라트·다이어리':'#5d6d7e','개인목표':'#2a9d8f','팀장포상':'#344e6e','기타':'#9aa3ab'};
 const $ = s => document.querySelector(s);
@@ -478,7 +478,7 @@ function compareTeamMembers(a,b){
 }
 function compareGrades(a,b){
   const grade = person => {
-    const index = teamPositionOrder.indexOf(String(person.pos ?? '').trim());
+    const index = teamPositionOrder.indexOf(String(person.sortPosition || person.pos || '').trim());
     return index < 0 ? teamPositionOrder.length : index;
   };
   return grade(a) - grade(b) ||
@@ -517,7 +517,10 @@ const awards = D.awards.map(award => ['만다라트','다이어리'].includes(aw
 const defaultPersonMarker = '개인별 기본 선택';
 const defaultPerson = D.people.find(person => person.hist.includes(defaultPersonMarker));
 D.people.forEach(p => {
-  p.hist = p.hist.filter(line => line !== defaultPersonMarker);
+  const sortMarker = '인턴 정렬: ';
+  const sortPosition = p.hist.find(line => line.startsWith(sortMarker))?.slice(sortMarker.length);
+  if (p.pos === '인턴' && POS.includes(sortPosition)) p.sortPosition = sortPosition;
+  p.hist = p.hist.filter(line => line !== defaultPersonMarker && !line.startsWith(sortMarker));
   const pk = p.corp === '디오니' ? p.code : p.corp + '|' + p.code;  // 사번은 법인마다 따로 매겨지므로 법인+사번+성명 일치만
   const pr = PAY ? PAY.rows[pk] : null;
   p.payR = pr && pr.name === p.name ? pr : null;
@@ -2260,7 +2263,7 @@ function viewPromotion(){
   const stats = group(candidates, row => row.status);
   const option = (value, label, selected) => `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(label)}</option>`;
   const statusOrder = Object.keys(PROMOTION_STATUS);
-  const grades = ['인턴','사원','주임','대리','과장','차장','부장','이사','상무','전무','부사장','사장'];
+  const grades = [...POS].reverse().concat(['이사','상무','전무','부사장','사장']);
   const gradeOrder = grade => grade ? (grades.includes(grade) ? grades.indexOf(grade) : grades.length) : null;
   const sortValue = {
     '': row => row.latest,
