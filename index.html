@@ -2094,6 +2094,9 @@ function promotionAssessment(person){
       `교통사고 · ${assessment.reason}` : '교통사고';
     return {...assessment,status:'excluded',reason,periods,leaveNotes,workingTenure};
   }
+  if (person.hist.some(line => promotionReviewExclusion.exec(line)?.[1] === assessmentYear)){
+    return {...assessment,status:'excluded',reason:assessment.reason || assessmentYear+'년 심사 제외',periods,leaveNotes,workingTenure};
+  }
   return {...assessment,periods,leaveNotes,workingTenure};
 }
 
@@ -2199,11 +2202,10 @@ function viewPromotion(){
   const deptKey = p => JSON.stringify([employer(p),division(p),dept(p)]);
   const departments = new Map();
   for (const p of directory) if (!departments.has(deptKey(p))) departments.set(deptKey(p),departments.size);
-  const byDepartment = !status && !promotionSort.key;
+  const byDepartment = !promotionSort.key;
   const isLeadership = p => [p.pos,p.role].some(title => /^(?:대표(?:이사)?|(?:명예|그룹)?회장)$/.test(String(title ?? '').replace(/\s/g,'')));
   const candidates = D.people.filter(p => !isLeadership(p) &&
     !(promotionFullDate(p.hire)?.start > promotionDate) &&
-    !p.hist.some(line => promotionReviewExclusion.exec(line)?.[1] === assessmentYear) &&
     (!company || employer(p) === company) &&
     (!query || `${p.name} ${employer(p)} ${division(p)} ${dept(p)} ${reviews.get(reviewKey(promotionYear,p))?.memo || ''}`.includes(query))).map(promotionAssessment)
     .filter(row => (row.status !== 'review' || row.proposedRole || row.designated) && (status || !hideLeave || !row.onLeave));
@@ -2236,7 +2238,9 @@ function viewPromotion(){
       const pa = a.row.person, pb = b.row.person;
       if (employer(pa) !== employer(pb)) return companies.indexOf(employer(pa))-companies.indexOf(employer(pb));
       if (byDepartment) return departments.get(deptKey(pa))-departments.get(deptKey(pb)) ||
-        directoryOrder(pa)-directoryOrder(pb) || pa.name.localeCompare(pb.name,'ko');
+        compareTeamMembers(pa,pb);
+      if (promotionSort.key==='team') return promotionSort.direction * (dept(pa).localeCompare(dept(pb),'ko') ||
+        division(pa).localeCompare(division(pb),'ko')) || compareTeamMembers(pa,pb);
       const missingA = a.value == null || a.value === '', missingB = b.value == null || b.value === '';
       if (missingA !== missingB) return Number(missingA) - Number(missingB);
       const order = missingA ? 0 : typeof a.value === 'number' ? a.value - b.value : a.value.localeCompare(b.value,'ko');
