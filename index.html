@@ -151,6 +151,10 @@ td.w .chip,td.w .tag,td.aw .chip{max-width:100%;white-space:normal}
 .promotion-table th.promotion-target{width:10rem}
 .promotion-appointment{display:block;width:fit-content;max-width:100%;margin:auto;padding:3px 6px;border-radius:5px;color:#174f95;background:#e5f0ff;font-size:12px;font-weight:700;word-break:keep-all}
 .promotion-candidate + .promotion-appointment{margin-top:4px}
+.promotion-check{display:block;margin:3px 0 4px;color:#945000;font-size:11px;font-weight:700;white-space:nowrap}
+.promotion-check button{cursor:pointer;font:inherit;padding:3px 8px;border-radius:5px;color:inherit;border:1px solid #efd19e;background:#fff5df}
+.promotion-check button+button{margin-left:4px;color:var(--mute);background:white;border-color:var(--line)}
+.promotion-check small{display:block;font-size:11px;margin:3px 0;white-space:normal}
 .promotion-legend{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .promotion-legend span{margin:0}
 .promotion-table th.promotion-rule{width:7rem}
@@ -369,7 +373,7 @@ body.v-overview #fYearLabel,body:not(.v-overview) #overviewYearLabel{display:non
 <main id="app"></main>
 
 <script>
-function boot(D){
+function boot(D, gradeTicket){
 const koreaToday = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 let currentYear = koreaToday().slice(0,4);
 const payrollYear = Math.max(0,...(D.payMonthly || []).map(x=>x.y)) || Number(String(D.base).slice(0,4));
@@ -2042,6 +2046,8 @@ function promotionAssessment(person){
   row.proposedRole = draft('직책선임예정')?.after?.trim() || '';
   row.designated = Boolean(nomination);
   row.proposedGrade = nomination?.after?.trim() || '';
+  row.gradeCheck = /^승진 확인 필요\s*$/m.test(nomination?.note || '');
+  row.checkId = /^확인번호: ([a-f0-9]{32})\s*$/m.exec(nomination?.note || '')?.[1];
   const records = unique ? absencePeople.get(key) || [] : [];
   const returnMoves = unique ? promotionReturnMoves.get(key) || [] : [];
   const returns = returnMoves.map(move => promotionFullDate(move.date)?.start);
@@ -2100,6 +2106,41 @@ function promotionAssignments(){
   return assignments;
 }
 
+function gradeCheckControl(row){
+  if (!row.gradeCheck) return '';
+  if (!row.checkId) return '<small class="promotion-check">확인 필요</small>';
+  return `<div class="promotion-check" data-grade-check="${row.checkId}"><button type="button" data-check-action="open">확인 필요</button></div>`;
+}
+async function gradeCheckAction(box, action){
+  if (box.dataset.busy) return;
+  if (action === 'open'){
+    box.innerHTML = '<small>모두에게서 표시 지우기</small><button type="button" data-check-action="save">저장</button><button type="button" data-check-action="cancel">취소</button>';
+    box.querySelector('[data-check-action="cancel"]').focus({preventScroll:true});
+    return;
+  }
+  if (action === 'cancel'){
+    box.innerHTML = '<button type="button" data-check-action="open">확인 필요</button>';
+    return;
+  }
+  if (action !== 'save') return;
+  const id = box.dataset.gradeCheck;
+  const record = D.moves.find(m=>m.kind==='승진대상' && m.note?.split(/\r?\n/).includes('확인번호: '+id));
+  box.dataset.busy = '1';
+  box.innerHTML = '<small role="status">저장 중…</small>';
+  try {
+    if (!gradeTicket || !record) throw new Error();
+    const response = await fetch(API,{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({action:'confirmGrade',ticket:gradeTicket,id})});
+    const result = await response.json();
+    if (!response.ok || result.saved !== true) throw new Error();
+    record.note = record.note.replace(/^승진 확인 필요$/m,'승진 확인 완료');
+    document.querySelectorAll('[data-grade-check]').forEach(el=>{if(el.dataset.gradeCheck===id) el.remove();});
+  } catch {
+    delete box.dataset.busy;
+    box.innerHTML = '<small role="alert">저장 실패 · 새로고침 후 다시 시도하세요.</small><button type="button" data-check-action="open">확인 필요</button>';
+  }
+}
+
 function viewPromotion(){
   const {status, company, query, hideLeave} = promotionFilter;
   const assignments = promotionAssignments();
@@ -2122,7 +2163,7 @@ function viewPromotion(){
     !p.hist.some(line => promotionReviewExclusion.exec(line)?.[1] === assessmentYear) &&
     (!company || employer(p) === company) &&
     (!query || `${p.name} ${employer(p)} ${division(p)} ${dept(p)}`.includes(query))).map(promotionAssessment)
-    .filter(row => (row.status !== 'review' || row.proposedRole) && (status || !hideLeave || !row.onLeave));
+    .filter(row => (row.status !== 'review' || row.proposedRole || row.designated) && (status || !hideLeave || !row.onLeave));
   const stats = group(candidates, row => row.status);
   const option = (value, label, selected) => `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(label)}</option>`;
   const statusOrder = Object.keys(PROMOTION_STATUS);
@@ -2182,7 +2223,7 @@ function viewPromotion(){
       return `${companyStart ? `<tr class="promotion-company"><td colspan="10">${esc(employer(p)) || '법인 미지정'}</td></tr>` : ''}
         <tr class="${profile ? 'click' : ''}${deptStart ? ' promotion-dept-start' : ''}"${profile ? ` data-person="${esc(p.name)}"` : ''}><td>${esc(p.name)}</td>
         <td class="promotion-dept">${esc(dept(p))}${division(p) ? `<small class="muted promotion-current-role">${esc(division(p))}</small>` : ''}</td><td class="promotion-grade">${esc(p.pos || '—')}${p.role?.trim() && !/^[-—]$/.test(p.role.trim()) ? `<small class="muted promotion-current-role">${esc(p.role.trim())}</small>` : ''}</td>
-        <td class="promotion-target">${row.proposedGrade ? `<span class="promotion-candidate">${esc(row.proposedGrade)}</span>` : ''}${row.proposedRole ? `<span class="promotion-appointment">${esc(row.proposedRole)}</span>` : ''}${row.proposedGrade || row.proposedRole ? '' : '—'}</td>
+        <td class="promotion-target">${row.proposedGrade ? `<span class="promotion-candidate">${esc(row.proposedGrade)}</span>` : ''}${gradeCheckControl(row)}${row.proposedRole ? `<span class="promotion-appointment">${esc(row.proposedRole)}</span>` : ''}${row.proposedGrade || row.proposedRole ? '' : '—'}</td>
         <td>${row.start ? `${esc(row.start.date.label)}<small class="muted promotion-start-source">${esc(row.start.source)}</small>` : '—'}</td>
         <td class="num tenure-cell">${row.completed || '—'}${row.workingTenure ? `<small class="promotion-leave-period">실근속 참고 · ${esc(row.workingTenure)}</small>` : ''}</td><td class="num tenure-cell">${row.years ? row.years + '년' : '—'}</td>
         <td class="promotion-state ${row.status}">${PROMOTION_STATUS[row.status] || '—'}
@@ -2287,6 +2328,12 @@ document.addEventListener('toggle', e => {
   else closedPersonSections.add(key);
 }, true);
 document.addEventListener('click', e => {
+  const check = e.target.closest('[data-grade-check]');
+  if (check){
+    const action = e.target.closest('[data-check-action]')?.dataset.checkAction;
+    if (action) gradeCheckAction(check,action);
+    return;
+  }
   if (e.target.closest('#jump a')) return;
   if (e.target.closest('[data-print-contacts]')){ window.print(); return; }
   const collapseUsage = e.target.closest('[data-collapse-leave-usage]');
@@ -2484,7 +2531,7 @@ function gateLoad(code){
   fetchData(code).then(r => {
     if (r && r.data){
       gEl('gate').hidden = true; document.body.classList.remove('locked');
-      boot(JSON.parse(r.data));
+      boot(JSON.parse(r.data), r.gradeTicket);
     } else {
       gateShow(r && r.error);
     }
