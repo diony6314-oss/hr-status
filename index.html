@@ -453,12 +453,35 @@ function teamRoleRank(role){
   const roles = String(role ?? '').split(/[·,/()]/).map(value => value.trim());
   return roles.includes('팀장') ? 0 : roles.includes('매니저') ? 1 : 2;
 }
+const roleStartCache = new WeakMap();
+function teamRoleStart(p){
+  if (roleStartCache.has(p)) return roleStartCache.get(p);
+  const role = ['팀장','매니저'][teamRoleRank(p.role)];
+  const dates = [];
+  if (role) {
+    const add = text => {
+      const match = /^(\d{4})(?:년|[-./])\s*(?:(\d{1,2})(?:월|[-./])\s*(\d{1,2})?)?/.exec(text);
+      if (match) dates.push(+match[1]*10000 + Number(match[2] || 1)*100 + Number(match[3] || 1));
+    };
+    for (const m of D.moves){
+      if (m.name===p.name && m.corp===p.corp && /^(직책선임|직책 선임|보직선임)$/.test(m.kind) &&
+          m.after?.includes(role) && !/^현황표시: 제외$/m.test(m.note)) add(m.date);
+    }
+    for (const line of p.hist || []) if (line.includes(role) && /선임/.test(line)) add(line);
+  }
+  const start = dates.length ? Math.max(...dates) : 99999999;
+  roleStartCache.set(p,start);
+  return start;
+}
 function compareTeamMembers(a,b){
+  return teamRoleRank(a.role) - teamRoleRank(b.role) || teamRoleStart(a) - teamRoleStart(b) || compareGrades(a,b);
+}
+function compareGrades(a,b){
   const grade = person => {
     const index = teamPositionOrder.indexOf(String(person.pos ?? '').trim());
     return index < 0 ? teamPositionOrder.length : index;
   };
-  return teamRoleRank(a.role) - teamRoleRank(b.role) || grade(a) - grade(b) ||
+  return grade(a) - grade(b) ||
     (a.hire || '9999').localeCompare(b.hire || '9999') || a.name.localeCompare(b.name,'ko');
 }
 function teamMembership(people){
@@ -2203,8 +2226,33 @@ function viewPromotion(){
   const departments = new Map();
   for (const p of directory) if (!departments.has(deptKey(p))) departments.set(deptKey(p),departments.size);
   const byDepartment = !promotionSort.key;
+  const departures = new Set();
+  function addDeparture(date,type,name,corp){
+    if (!name || !corp || !/^(퇴사|퇴직)(예정)?$/.test(String(type).replace(/\s/g,''))) return;
+    const end = promotionFullDate(date)?.start;
+    const key = promotionPersonKey(corp.trim(),name.trim());
+    const people = promotionPeople.get(key);
+    if (end && end <= promotionDate && people?.length === 1 &&
+        end >= (promotionFullDate(people[0].hire)?.start || '')) departures.add(people[0]);
+  }
+  for (const plan of staffingInputRows('예정 일정 입력 연결').rows) addDeparture(...plan);
+  for (const m of visibleMoves) if (staffingPlanType(m.kind)) addDeparture(m.date,m.kind,m.name,m.corp);
+  function rosterRole(row){
+    if (!row.proposedRole) return teamRoleRank(row.person.role);
+    return /팀장$/.test(row.proposedRole) ? 0 : /매니저$/.test(row.proposedRole) ? 1 : 2;
+  }
+  function compareRoster(a,b){
+    const rank = rosterRole(a);
+    if (rank !== rosterRole(b)) return rank - rosterRole(b);
+    if (rank < 2){
+      const start = row => row.proposedRole && teamRoleRank(row.person.role)!==rank
+        ? Number(promotionDate.replaceAll('-','')) : teamRoleStart(row.person);
+      if (start(a)!==start(b)) return start(a)-start(b);
+    }
+    return compareGrades(a.person,b.person);
+  }
   const isLeadership = p => [p.pos,p.role].some(title => /^(?:대표(?:이사)?|(?:명예|그룹)?회장)$/.test(String(title ?? '').replace(/\s/g,'')));
-  const candidates = D.people.filter(p => !isLeadership(p) &&
+  const candidates = D.people.filter(p => !isLeadership(p) && !departures.has(p) &&
     !(promotionFullDate(p.hire)?.start > promotionDate) &&
     (!company || employer(p) === company) &&
     (!query || `${p.name} ${employer(p)} ${division(p)} ${dept(p)} ${reviews.get(reviewKey(promotionYear,p))?.memo || ''}`.includes(query))).map(promotionAssessment)
@@ -2238,9 +2286,9 @@ function viewPromotion(){
       const pa = a.row.person, pb = b.row.person;
       if (employer(pa) !== employer(pb)) return companies.indexOf(employer(pa))-companies.indexOf(employer(pb));
       if (byDepartment) return departments.get(deptKey(pa))-departments.get(deptKey(pb)) ||
-        compareTeamMembers(pa,pb);
+        compareRoster(a.row,b.row);
       if (promotionSort.key==='team') return promotionSort.direction * (dept(pa).localeCompare(dept(pb),'ko') ||
-        division(pa).localeCompare(division(pb),'ko')) || compareTeamMembers(pa,pb);
+        division(pa).localeCompare(division(pb),'ko')) || compareRoster(a.row,b.row);
       const missingA = a.value == null || a.value === '', missingB = b.value == null || b.value === '';
       if (missingA !== missingB) return Number(missingA) - Number(missingB);
       const order = missingA ? 0 : typeof a.value === 'number' ? a.value - b.value : a.value.localeCompare(b.value,'ko');
@@ -2286,7 +2334,8 @@ function viewPromotion(){
         <td class="num">${kpiIndex < 0 ? '—' : `${esc(D.months[kpiIndex] || '')} ${p.ranks[kpiIndex]}위`}</td></tr>`;
     }).join('') || '<tr><td colspan="10" class="empty">조건에 맞는 직원이 없습니다.</td></tr>'}</tbody></table></div>
     <p class="note">사원 → 대리 2년 · 대리 → 과장 5년 · 과장 → 차장 5년 · 차장 → 부장 3년. 입사 때부터 현재 직급이었던 직원은 입사일부터, 그 외에는 현 직급 발령일부터 봅니다. 발령연도만 있으면 1월 1일부터 계산합니다.</p>
-    <p class="note">${promotionDate} 기준으로 직급 연수와 복직 여부를 확인합니다. 평가 기간은 ${assessmentYear}-01-01 ~ ${assessmentYear}-12-31이며, 이 기간에 교통사고 이력이 있으면 승진 대상에서 제외합니다. KPI는 연간 순위가 없으면 평가 기간 내 마지막 순위를 표시합니다.</p>
+    <p class="note">${promotionDate} 기준으로 직급 연수와 복직 여부를 확인합니다. 기준일까지 퇴사 예정인 직원은 명단에서 제외합니다. 부서 내 순서는 발령 후 팀장, 매니저, 그 외 직급순이며 같은 직책은 먼저 선임된 순입니다.</p>
+    <p class="note">평가 기간은 ${assessmentYear}-01-01 ~ ${assessmentYear}-12-31이며, 이 기간에 교통사고 이력이 있으면 승진 대상에서 제외합니다. KPI는 연간 순위가 없으면 평가 기간 내 마지막 순위를 표시합니다.</p>
     <p class="note">실근속 참고는 휴직현황에 기록이 있는 직원에 한해, 입사일부터 기준일까지의 기간에서 확인된 휴직·출산휴가를 빼서 표시합니다. 심사 자격은 현 직급 연수를 기준으로 표시합니다.</p>
     <p class="note">연수는 기본 자격으로만 표시합니다. 실제 심사는 KPI 순위·팀장평가·승진추천서를 종합합니다. 팀장평가와 승진추천서는 현재 연결된 자료가 없습니다. 직책 발령과 조기승진은 별도 심사합니다.</p>
   </section>`;
