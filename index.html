@@ -242,6 +242,11 @@ body.vpay .filters,body.vleave .filters,body.vpromotion .filters,body.vabsence .
 .absence-breakdown .hbar{grid-template-columns:minmax(84px,120px) 1fr 52px}
 .absence-breakdown .f{background:currentColor}
 .leave-tools{row-gap:10px}
+.settlement-summary{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:12px 14px;margin:12px 0;border-radius:7px;background:#edf6f3;color:#17594b;font-size:13px;word-break:keep-all}
+.settlement-summary strong{font-size:16px}
+.settlement-summary span{white-space:nowrap}
+.settlement-summary small{margin-left:auto;font-size:12px}
+.settlement-summary.warning{background:#fff3db;color:#8a4400}
 .leave-kpis{grid-template-columns:repeat(5,1fr)}
 .leave-kpis.with-allowance{grid-template-columns:repeat(6,1fr)}
 .leave-team-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin:0}
@@ -389,7 +394,21 @@ body.v-overview #fYearLabel,body:not(.v-overview) #overviewYearLabel{display:non
 function boot(D, gradeTicket){
 const reviewKey=(year,p)=>JSON.stringify([year,p.corp,p.code,p.name]);
 const reviews=new Map();
+const settlements=new Map();
+const settlementKey=r=>JSON.stringify([r.company,r.name,String(r.code).replace(/^0+(?=\d)/,''),r.hire]);
 D.moves=D.moves.filter(m=>{
+  if(m.kind==='연차수당 정산 연결'){
+    const year=String(m.date).slice(0,4);
+    try {
+      const data=JSON.parse(m.note.slice(m.note.indexOf('\n')+1));
+      const byPerson=new Map(data.rows.map(r=>[settlementKey(r),r]));
+      if(data.year!==year || settlements.has(year) || byPerson.size!==data.rows.length ||
+         !data.rows.every(r=>Number.isSafeInteger(r.amount)&&r.amount>=0&&Number.isFinite(r.days)&&r.days>=0) ||
+         data.rows.reduce((n,r)=>n+r.amount,0)!==data.total) throw Error();
+      settlements.set(year,{...data,byPerson,updated:m.before,hold:m.after==='검증 보류'});
+    } catch {settlements.set(year,{invalid:true});}
+    return false;
+  }
   if(m.kind!=='발령검토메모') return true;
   try {
     const r=JSON.parse(m.note.slice(m.note.indexOf('\n')+1));
@@ -1616,6 +1635,14 @@ for (const person of D.people){
 const LEAVE_ALLOWANCE_EXCLUDED_ROLES = new Set(['팀장','매니저','본부장','실장']);
 
 function leaveAllowance(row, asOf){
+  const settlement=settlements.get(row.year);
+  if(settlement){
+    const item=settlement.byPerson?.get(settlementKey(row));
+    if(settlement.invalid) return {label:'정산 자료 확인',pending:true};
+    if(!item) return {label:row.active?'명세 미포함':'별도 정산'};
+    if(!item.amount) return {label:item.reason || '지급액 없음'};
+    return {amount:item.amount,days:item.days};
+  }
   if (!row.active) return {label:'별도 정산'};
   const person = leaveAllowancePeople.get(row);
   const role = (row.allowanceRole || person?.role || '').trim();
@@ -1685,7 +1712,8 @@ function viewLeave(){
   const cards = leaveMetrics.map(([key, label]) => `<div class="kpi"><div class="l">${label}</div>
     <div class="v">${rows.length ? leaveDays.format(sum(rows, row => row[key])) + '일' : '—'}</div></div>`).join('');
   const rate = leaveSummaryRate(rows);
-  const showAllowance = leave.year >= '2026' && leave.year === asOf?.slice(0, 4);
+  const settlement=settlements.get(leave.year);
+  const showAllowance = !!settlement || (leave.year >= '2026' && leave.year === asOf?.slice(0, 4));
   const allowances = new Map(showAllowance ? rows.map(row => [row, leaveAllowance(row, asOf)]) : []);
   const allowanceValues = [...allowances.values()];
   const priced = allowanceValues.filter(a => a.amount != null);
@@ -1706,7 +1734,7 @@ function viewLeave(){
   const th = sorter.head;
   const body = sortedRows.map(row => {
     const a = allowances.get(row);
-    const priorPay = a?.amount != null && row.allowanceMonth !== latestAllowanceMonth
+    const priorPay = !settlement && a?.amount != null && row.allowanceMonth !== latestAllowanceMonth
       ? ` · ${Number(row.allowanceMonth.slice(4))}월 급여 기준` : '';
     const pay = a ? `<td class="num">${a.amount == null ? esc(a.label) : leaveDays.format(a.amount) + '원'}
       ${a.days == null ? '' : `<div class="muted">${leaveDays.format(a.days)}일분${priorPay}</div>`}</td>` : '';
@@ -1722,18 +1750,25 @@ function viewLeave(){
       <label><input id="leaveActive" type="checkbox"${leave.activeOnly ? ' checked' : ''}> 재직자만</label>
       <label>이름·부서 검색 <input id="leaveQuery" type="search" value="${esc(leave.leaveQuery)}"></label>
     </div>
+    ${settlement && !settlement.invalid ? `<div class="settlement-summary${settlement.hold?' warning':''}" role="status">
+      <b>${esc(leave.year)}년 연차수당 정산 · 전체 법인</b>
+      <strong>${leaveDays.format(settlement.total)}원</strong>
+      <span>지급 대상 ${settlement.rows.filter(r=>r.amount>0).length}명 · 세전</span>
+      <small>기준일 ${esc(leave.year)}-12-31 · ${settlement.updated?'반영 '+esc(settlement.updated):'지급명세 기준'}</small>
+      ${settlement.hold?'<b>새 자료 검증 보류 · 이전 정산 유지 중입니다. 지급명세와 이체명단, 연차 잔여일수를 확인하세요.</b>':''}
+    </div>` : ''}
     <div class="kpis leave-kpis${showAllowance ? ' with-allowance' : ''}">${cards}
       <div class="kpi"><div class="l">소진율</div><div class="v">${rate}</div></div>
-      ${showAllowance ? `<div class="kpi"><div class="l">연차수당 예상 합계</div><div class="v">${allowanceTotal}</div>
+      ${showAllowance ? `<div class="kpi"><div class="l">${settlement?'조회 인원 정산 합계':'연차수당 예상 합계'}</div><div class="v">${allowanceTotal}</div>
         <div class="n">${priced.length}명 포함${allowancePending ? ` · ${allowancePending}명 확인 필요` : ''}</div></div>` : ''}
       <div class="kpi"><div class="l">조회 인원</div><div class="v">${rows.length}명</div></div></div>
     ${rows.length ? `<div class="tablewrap"><table class="leave-table table-fixed${showAllowance ? ' with-allowance' : ''}" aria-label="직원별 연차휴가 현황"><thead><tr>
       ${th('company','법인')}${th('dept','부서')}${th('name','성명','col-name')}${th('hire','입사일','col-date')}${th('active','재직 상태','col-name')}
       ${leaveMetrics.map(([key, label]) => th(key, label, 'num')).join('')}${th('rate','소진율','num')}
-      ${showAllowance ? th('allowance','지급할 연차수당','num col-amount') : ''}
+      ${showAllowance ? th('allowance',settlement?'연차수당 정산액':'지급할 연차수당','num col-amount') : ''}
     </tr></thead><tbody>${body}</tbody></table></div>` : '<p class="empty">조건에 맞는 직원이 없습니다.</p>'}
     <p class="note">소진율 = (사용 일수 + 수당 처리 일수) ÷ 부여 일수. 부여 일수는 원본의 ‘총 연차’이며, 부여 일수가 0이면 소진율은 —로 표시합니다.</p>
-    ${showAllowance ? `<p class="note">연차수당 예상액${allowanceMonths.length ? ' · 급여 기준 ' + allowanceMonths.join(' / ') : ''}.
+    ${settlement ? `<p class="note">${settlement.invalid?'정산 자료를 확인해 주세요.':esc(leave.year)+'년 지급명세 기준 · 세전 정산액입니다. 조회한 명단의 금액만 합산합니다.'}</p>` : showAllowance ? `<p class="note">연차수당 예상액${allowanceMonths.length ? ' · 급여 기준 ' + allowanceMonths.join(' / ') : ''}.
       잔여 연차 최대 5일 × 8시간 × (기본급 + 직책수당 + 근속수당) ÷ 209시간.
       팀장·매니저·본부장·실장 제외. 입사 1년 미만은 1년 도래월에 별도 정산합니다.</p>` : ''}
   </section>${rows.length ? leaveUsagePanel(rows) : ''}`;
